@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
 import {
   ForgotPasswordPage,
   LoginPage,
@@ -11,7 +12,7 @@ import {
 } from './pages/AuthPages';
 import { AboutPage } from './pages/AboutPage';
 import { CalculatorPage } from './pages/CalculatorPage';
-import { DashboardPage } from './pages/DashboardPage';
+import { ContactPage } from './pages/ContactPage';
 import { HomePage } from './pages/HomePage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -35,20 +36,22 @@ function ScrollToHashOrTop() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <ScrollToHashOrTop />
-        <Layout>
-          <Routes>
+    <LanguageProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <ScrollToHashOrTop />
+          <Layout>
+            <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/calculator" element={<CalculatorPage />} />
             <Route path="/maintenance" element={<MaintenancePage />} />
+            <Route path="/contact" element={<ContactPage />} />
             <Route
               path="/dashboard"
               element={
                 <ProtectedRoute>
-                  <DashboardPage />
+                  <Navigate to="/calculator" replace />
                 </ProtectedRoute>
               }
             />
@@ -66,8 +69,9 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </Layout>
-      </BrowserRouter>
-    </AuthProvider>
+          </Layout>
+        </BrowserRouter>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

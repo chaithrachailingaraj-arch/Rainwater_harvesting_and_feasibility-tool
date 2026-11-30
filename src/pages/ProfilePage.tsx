@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
-import { MaintenanceSchedule } from '../components/MaintenanceSchedule';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
   deleteCalculationRecord,
   fetchCalculationHistory,
@@ -11,10 +11,11 @@ import {
   type SavedCalculationRecord,
   type UserProfileRecord,
 } from '../lib/apiClient';
-import { ROOF_MATERIALS, type RoofMaterialKey } from '../lib/rainwiseMath';
+import { type RoofMaterialKey } from '../lib/rainwiseMath';
 
 export function ProfilePage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   // Profile state
@@ -70,7 +71,7 @@ export function ProfilePage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) {
-      setProfileStatus({ type: 'error', msg: 'Name cannot be empty.' });
+      setProfileStatus({ type: 'error', msg: t.profile.nameEmptyError });
       return;
     }
     setProfileSaving(true);
@@ -83,7 +84,7 @@ export function ProfilePage() {
         water_tariff_per_kl: Number(waterTariff),
       });
       setProfile(updated);
-      setProfileStatus({ type: 'success', msg: 'Profile preferences saved.' });
+      setProfileStatus({ type: 'success', msg: t.profile.savedSuccess });
     } catch (err) {
       setProfileStatus({
         type: 'error',
@@ -124,21 +125,29 @@ export function ProfilePage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-6">
         <div className="space-y-1">
           <p className="text-xs font-medium text-violet-300">
-            Personal Catchment Portfolio · {profile?.email || user?.email}
+            {t.profile.kickerPrefix} · {profile?.email || user?.email}
           </p>
           <h1 className="font-display text-3xl font-bold text-slate-50">
-            {fullName || 'Your Rainwise Profile'}
+            {fullName || t.profile.defaultTitle}
           </h1>
           <p className="text-sm text-slate-300">
-            Manage account defaults, review your saved feasibility snapshots, and schedule system maintenance.
+            {t.profile.subtitle}
           </p>
         </div>
-        <Link
-          to="/dashboard"
-          className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap"
-        >
-          New Site Calculation
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/maintenance"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-[#0E1730] px-4 py-2.5 text-xs font-semibold text-slate-200 transition-colors hover:border-cyan-400/60 hover:text-cyan-200 whitespace-nowrap"
+          >
+            {t.profile.openMaintenanceBtn}
+          </Link>
+          <Link
+            to="/calculator"
+            className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap"
+          >
+            {t.profile.newCalcBtn}
+          </Link>
+        </div>
       </div>
 
       {/* Top Grid: Profile Details Form + Water Collection Portfolio Timeline */}
@@ -147,16 +156,16 @@ export function ProfilePage() {
         <section className="lg:col-span-5 rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 space-y-5">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-100">
-              Account &amp; Household Defaults
+              {t.profile.defaultsTitle}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              These values pre-fill new calculations in your protected dashboard.
+              {t.profile.defaultsSubtitle}
             </p>
           </div>
 
           <form onSubmit={handleSaveProfile} className="space-y-4">
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">Full Name</span>
+              <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.fullNameLabel}</span>
               <input
                 type="text"
                 required
@@ -168,20 +177,20 @@ export function ProfilePage() {
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">Primary Location</span>
+              <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.primaryLocationLabel}</span>
               <input
                 type="text"
                 maxLength={180}
                 value={defaultLocation}
                 onChange={(e) => setDefaultLocation(e.target.value)}
-                placeholder="e.g., Austin, Texas"
+                placeholder={t.profile.primaryLocationPlaceholder}
                 className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
               />
             </label>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Household Size</span>
+                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.householdSizeLabel}</span>
                 <input
                   type="number"
                   min={1}
@@ -193,7 +202,7 @@ export function ProfilePage() {
               </label>
 
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Water Tariff ($/kL)</span>
+                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.waterTariffLabel}</span>
                 <input
                   type="number"
                   min={0}
@@ -217,7 +226,7 @@ export function ProfilePage() {
               disabled={profileSaving}
               className="inline-flex items-center justify-center rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-60"
             >
-              {profileSaving ? 'Saving Profile...' : 'Save Profile Changes'}
+              {profileSaving ? t.profile.savingProfileBtn : t.profile.saveProfileBtn}
             </button>
           </form>
         </section>
@@ -227,32 +236,32 @@ export function ProfilePage() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold text-slate-100">
-                Collection Portfolio Timeline
+                {t.profile.portfolioTitle}
               </h2>
               <p className="mt-1 text-xs text-slate-400">
-                Aggregated from your saved calculation snapshots (estimated annual usable capacity per site).
+                {t.profile.portfolioSubtitle}
               </p>
             </div>
             <span className="font-mono-tabular text-xs text-cyan-300">
-              {history.length} saved {history.length === 1 ? 'site' : 'sites'}
+              {history.length} {history.length === 1 ? t.profile.savedSiteSingular : t.profile.savedSitePlural}
             </span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-              <p className="text-[11px] text-slate-400">Combined Annual Potential</p>
+              <p className="text-[11px] text-slate-400">{t.profile.combinedPotential}</p>
               <p className="mt-1 font-mono-tabular text-xl font-bold text-cyan-300">
                 {Math.round(portfolioStats.totalUsableL).toLocaleString()} L
               </p>
             </div>
             <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-              <p className="text-[11px] text-slate-400">Total Roof Catchment</p>
+              <p className="text-[11px] text-slate-400">{t.profile.totalRoof}</p>
               <p className="mt-1 font-mono-tabular text-xl font-bold text-slate-100">
                 {Math.round(portfolioStats.totalRoofM2).toLocaleString()} m²
               </p>
             </div>
             <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-              <p className="text-[11px] text-slate-400">Combined Est. Annual Savings</p>
+              <p className="text-[11px] text-slate-400">{t.profile.combinedSavings}</p>
               <p className="mt-1 font-mono-tabular text-xl font-bold text-violet-300">
                 ${Math.round(portfolioStats.totalEstSavings).toLocaleString()}/yr
               </p>
@@ -261,7 +270,7 @@ export function ProfilePage() {
 
           {history.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-700/80 bg-[#091124] p-6 text-center text-xs text-slate-400">
-              Save your first feasibility calculation from the Dashboard to populate your personal collection timeline.
+              {t.profile.emptyPortfolio}
             </div>
           ) : (
             <div className="space-y-3 pt-1">
@@ -300,10 +309,10 @@ export function ProfilePage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-semibold text-slate-100">
-              Saved Calculation History
+              {t.profile.historyTitle}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Private to your signed-in account. Open any snapshot to inspect charts or export a PDF report.
+              {t.profile.historySubtitle}
             </p>
           </div>
           <button
@@ -312,7 +321,7 @@ export function ProfilePage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs text-slate-300 hover:border-cyan-400/50"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
+            {t.common.refresh}
           </button>
         </div>
 
@@ -325,24 +334,24 @@ export function ProfilePage() {
           <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200">
             <span>{historyError}</span>
             <button type="button" onClick={loadAllData} className="font-semibold underline">
-              Retry
+              {t.common.retry}
             </button>
           </div>
         ) : history.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-700 bg-[#091124] p-8 text-center space-y-3">
-            <p className="text-sm text-slate-300">No saved calculation snapshots yet.</p>
+            <p className="text-sm text-slate-300">{t.profile.emptyHistory}</p>
             <Link
-              to="/dashboard"
+              to="/calculator"
               className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
             >
-              Run Your First Assessment
+              {t.profile.runFirstBtn}
             </Link>
           </div>
         ) : (
           <div className="divide-y divide-slate-800/80">
             {history.map((item) => {
               const matLabel =
-                ROOF_MATERIALS[item.roof_material as RoofMaterialKey]?.label || item.roof_material;
+                t.common.roofMaterials[item.roof_material as RoofMaterialKey]?.label || item.roof_material;
               return (
                 <div
                   key={item.id}
@@ -366,11 +375,11 @@ export function ProfilePage() {
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular text-cyan-300 font-medium">
-                        {Math.round(Number(item.usable_collection_l)).toLocaleString()} L/yr usable
+                        {Math.round(Number(item.usable_collection_l)).toLocaleString()} {t.profile.usableSuffix}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular text-violet-300">
-                        {item.recommended_tank_l.toLocaleString()} L tank
+                        {item.recommended_tank_l.toLocaleString()} {t.profile.tankSuffix}
                       </span>
                     </div>
                   </div>
@@ -378,21 +387,21 @@ export function ProfilePage() {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => navigate('/dashboard', { state: { snapshot: item } })}
+                      onClick={() => navigate('/calculator', { state: { snapshot: item } })}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/60 hover:text-cyan-200 whitespace-nowrap"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
-                      Open Snapshot
+                      {t.profile.openSnapshot}
                     </button>
                     <button
                       type="button"
                       disabled={deletingCalcId === item.id}
                       onClick={() => handleDeleteCalc(item.id)}
-                      aria-label={`Delete calculation for ${item.location_name}`}
+                      aria-label={`${t.common.remove} ${item.location_name}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs text-rose-300 hover:border-rose-500/60 hover:bg-rose-950/30 whitespace-nowrap disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      {deletingCalcId === item.id ? 'Removing...' : 'Remove'}
+                      {deletingCalcId === item.id ? t.common.removing : t.common.remove}
                     </button>
                   </div>
                 </div>
@@ -401,9 +410,6 @@ export function ProfilePage() {
           </div>
         )}
       </section>
-
-      {/* Reusable Maintenance Schedule Component */}
-      <MaintenanceSchedule />
     </div>
   );
 }

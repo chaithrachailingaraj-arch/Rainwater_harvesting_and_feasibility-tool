@@ -1,8 +1,10 @@
+import http from 'http';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
+import { WebSocket, WebSocketServer } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import {
   ROOF_MATERIALS,
@@ -627,6 +629,135 @@ async function startServer() {
     });
   });
 
+  const server = http.createServer(app);
+  const liveWss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (request, socket, head) => {
+    try {
+      const parsedUrl = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+      if (parsedUrl.pathname === '/api/live-voice') {
+        liveWss.handleUpgrade(request, socket, head, (ws) => {
+          liveWss.emit('connection', ws, request);
+        });
+      }
+    } catch {
+      // Ignore invalid upgrade URL
+    }
+  });
+
+  liveWss.on('connection', async (clientWs) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({ error: 'GEMINI_API_KEY is not configured on the server.' }));
+        clientWs.close();
+      }
+      return;
+    }
+
+    let closedByClient = false;
+    let session: Awaited<ReturnType<typeof ai.live.connect>> | null = null;
+
+    clientWs.on('close', () => {
+      closedByClient = true;
+      try {
+        session?.close();
+      } catch {
+        // Ignore cleanup error
+      }
+    });
+
+    try {
+      session = await ai.live.connect({
+        model: 'gemini-3.8-live',
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } },
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction:
+            'You are Rainwise, a clear and practical rainwater harvesting advisor. Help users understand rooftop catchment sizing, surface runoff coefficients (metal 0.90, slate 0.85, clay tile 0.75, concrete 0.65, asphalt 0.60, green roof 0.40), first-flush diverters, cistern sizing, filtration, and recurring maintenance. Respond naturally in the user language (English, Kannada, or Hindi). Keep answers concise and conversational.',
+        },
+        callbacks: {
+          onopen: () => {
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(JSON.stringify({ ready: true }));
+            }
+          },
+          onmessage: (message: LiveServerMessage) => {
+            if (clientWs.readyState !== WebSocket.OPEN) return;
+            const content = message.serverContent;
+            if (content?.inputTranscription?.text) {
+              clientWs.send(JSON.stringify({ inputTranscript: content.inputTranscription.text }));
+            }
+            if (content?.outputTranscription?.text) {
+              clientWs.send(JSON.stringify({ outputTranscript: content.outputTranscription.text }));
+            }
+            for (const part of content?.modelTurn?.parts ?? []) {
+              if (part.inlineData?.data) {
+                clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
+              }
+            }
+            if (content?.interrupted) {
+              clientWs.send(JSON.stringify({ interrupted: true }));
+            }
+            if (content?.turnComplete) {
+              clientWs.send(JSON.stringify({ turnComplete: true }));
+            }
+          },
+          onerror: (err: unknown) => {
+            const rawMsg =
+              err instanceof Error
+                ? err.message
+                : typeof err === 'object' && err !== null && 'message' in err
+                  ? String((err as { message: unknown }).message)
+                  : 'Gemini Live API encountered a session error.';
+            const msg = /429|quota|resource_exhausted/i.test(rawMsg)
+              ? 'Live voice quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.'
+              : rawMsg;
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(JSON.stringify({ error: msg }));
+            }
+          },
+          onclose: () => {
+            if (!closedByClient && clientWs.readyState === WebSocket.OPEN) {
+              clientWs.close();
+            }
+          },
+        },
+      });
+
+      clientWs.on('message', (rawData) => {
+        if (!session) return;
+        try {
+          const parsed = JSON.parse(rawData.toString()) as { audio?: string; text?: string };
+          if (parsed.audio) {
+            session.sendRealtimeInput({
+              audio: { data: parsed.audio, mimeType: 'audio/pcm;rate=16000' },
+            });
+          } else if (parsed.text && parsed.text.trim()) {
+            session.sendRealtimeInput({
+              text: parsed.text.trim(),
+            });
+          }
+        } catch {
+          // Ignore invalid client frames
+        }
+      });
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'Unable to connect to Gemini Live API.';
+      const friendlyMsg = /429|quota|resource_exhausted/i.test(rawMsg)
+        ? 'Live voice quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.'
+        : rawMsg;
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({ error: friendlyMsg }));
+        clientWs.close();
+      }
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -641,7 +772,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Rainwise server listening on http://0.0.0.0:${PORT}`);
   });
 }

@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useLanguage } from '../context/LanguageContext';
 import type { CalculationResult } from '../lib/rainwiseMath';
 
 interface ResultsChartsProps {
@@ -19,8 +20,15 @@ interface ResultsChartsProps {
 }
 
 export function ResultsCharts({ result }: ResultsChartsProps) {
+  const { t } = useLanguage();
+
+  const localizedMonthly = result.monthly_breakdown.map((pt, idx) => ({
+    ...pt,
+    month: t.common.months[idx] ?? pt.month,
+  }));
+
   const shortMaterialData = result.material_comparison.map((row) => ({
-    name: row.label.split(' / ')[0].replace('Corrugated', 'Metal').replace('Extensive Vegetated', 'Green Roof'),
+    name: t.common.roofMaterials[row.material_key]?.shortLabel ?? row.label.split(' / ')[0],
     usable_kl: Math.round((row.usable_collection_l / 1000) * 10) / 10,
     coeff: Math.round(row.runoff_coefficient * 100),
     isSelected: row.is_selected,
@@ -32,20 +40,24 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
       <section className="print-surface lg:col-span-7 rounded-xl border border-slate-800/90 bg-[#0E1730] p-5 sm:p-6">
         <div className="mb-4 flex flex-col gap-1 border-b border-slate-800/80 pb-4">
           <h3 className="font-display text-lg font-semibold text-slate-100">
-            Monthly Rainfall &amp; Usable Water Collection
+            {t.calculator.chartMonthlyTitle}
           </h3>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 print-muted">
-            <span>Source: {result.rainfall_source}</span>
+            <span>
+              {t.calculator.chartSourceLabel} {result.rainfall_source}
+            </span>
             <span aria-hidden="true">·</span>
-            <span>Period: {result.rainfall_period}</span>
+            <span>
+              {t.calculator.chartPeriodLabel} {result.rainfall_period}
+            </span>
             <span aria-hidden="true">·</span>
-            <span>Units: mm rainfall / Litres collected</span>
+            <span>{t.calculator.chartUnitsLabel}</span>
           </div>
         </div>
 
         <div className="h-[310px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={result.monthly_breakdown} margin={{ top: 10, right: 12, left: 0, bottom: 5 }}>
+            <ComposedChart data={localizedMonthly} margin={{ top: 10, right: 12, left: 0, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
               <XAxis
                 dataKey="month"
@@ -78,7 +90,9 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
                 }}
                 formatter={(value: unknown, name: unknown) => {
                   const num = Number(value);
-                  if (name === 'Rainfall (mm)') return [`${num.toLocaleString()} mm`, String(name)];
+                  if (name === t.calculator.chartSeriesRainfall) {
+                    return [`${num.toLocaleString()} mm`, String(name)];
+                  }
                   return [`${Math.round(num).toLocaleString()} L`, String(name)];
                 }}
               />
@@ -86,7 +100,7 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
               <Bar
                 yAxisId="litres"
                 dataKey="usable_litres"
-                name="Est. Usable Collection (L)"
+                name={t.calculator.chartSeriesUsable}
                 fill="#22d3ee"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={28}
@@ -95,7 +109,7 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
                 yAxisId="mm"
                 type="monotone"
                 dataKey="rainfall_mm"
-                name="Rainfall (mm)"
+                name={t.calculator.chartSeriesRainfall}
                 stroke="#a78bfa"
                 strokeWidth={2.5}
                 dot={{ r: 3, fill: '#a78bfa' }}
@@ -105,7 +119,7 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
                 yAxisId="litres"
                 type="monotone"
                 dataKey="demand_litres"
-                name="Est. Monthly Demand (L)"
+                name={t.calculator.chartSeriesDemand}
                 stroke="#94a3b8"
                 strokeDasharray="4 4"
                 strokeWidth={1.75}
@@ -120,14 +134,16 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
       <section className="print-surface lg:col-span-5 rounded-xl border border-slate-800/90 bg-[#0E1730] p-5 sm:p-6">
         <div className="mb-4 flex flex-col gap-1 border-b border-slate-800/80 pb-4">
           <h3 className="font-display text-lg font-semibold text-slate-100">
-            Roof Material Yield Comparison
+            {t.calculator.chartMaterialTitle}
           </h3>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 print-muted">
-            <span>{result.roof_area_m2.toLocaleString()} m² roof</span>
+            <span>
+              {result.roof_area_m2.toLocaleString()} {t.calculator.chartRoofSuffix}
+            </span>
             <span aria-hidden="true">·</span>
             <span>{result.annual_rainfall_mm.toLocaleString()} mm/yr</span>
             <span aria-hidden="true">·</span>
-            <span>Kilolitres (kL) usable/yr</span>
+            <span>{t.calculator.chartYieldUnit}</span>
           </div>
         </div>
 
@@ -160,7 +176,10 @@ export function ResultsCharts({ result }: ResultsChartsProps) {
                   color: '#f1f5f9',
                   fontSize: '12px',
                 }}
-                formatter={(value: unknown) => [`${Number(value).toLocaleString()} kL / year`, 'Usable Yield']}
+                formatter={(value: unknown) => [
+                  `${Number(value).toLocaleString()} kL / yr`,
+                  t.calculator.chartTooltipYield,
+                ]}
               />
               <Bar dataKey="usable_kl" radius={[0, 4, 4, 0]} maxBarSize={22}>
                 {shortMaterialData.map((entry, idx) => (

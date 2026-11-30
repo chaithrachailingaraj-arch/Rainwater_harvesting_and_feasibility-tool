@@ -1,6 +1,6 @@
 {
   "name": "Rainwise",
   "description": "Rainwater Harvesting Feasibility & Awareness Tool featuring interactive 3D catchment modeling, historical rainfall lookup, and system sizing.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

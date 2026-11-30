@@ -13,6 +13,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
   lookupHistoricalRainfall,
   runCalculation,
@@ -51,6 +52,7 @@ export function CalculatorWorkspace({
   allowSave = true,
 }: CalculatorWorkspaceProps) {
   const { user, isConfigured } = useAuth();
+  const { t } = useLanguage();
   const lastCompletedYear = new Date().getUTCFullYear() - 1;
 
   // Location & Historical Rainfall Lookup State
@@ -222,7 +224,7 @@ export function CalculatorWorkspace({
       const res = await runCalculation(payload, false);
       setResult(res.calculation);
       if (res.offlineFallback) {
-        setOfflineNote('Calculated using local engineering formulas because the API server was unreachable.');
+        setOfflineNote(t.calculator.offlineNote);
       }
     } catch (err) {
       setCalcError(err instanceof Error ? err.message : 'Calculation failed. Check your input bounds.');
@@ -254,7 +256,7 @@ export function CalculatorWorkspace({
     try {
       await saveCalculationToSupabase(result);
       setSaveFeedback('saved');
-      setSaveMessage('Calculation snapshot saved to your profile history.');
+      setSaveMessage(t.calculator.savedMsg);
       onSaved?.();
     } catch (err) {
       setSaveFeedback('error');
@@ -266,14 +268,15 @@ export function CalculatorWorkspace({
 
   const handleCopySummary = async () => {
     if (!result) return;
+    const matLabel = t.common.roofMaterials[result.roof_material]?.label ?? result.roof_material_label;
     const summary = [
-      `Rainwise Feasibility Snapshot — ${result.location_name}`,
-      `Rainfall: ${result.annual_rainfall_mm} mm (${result.rainfall_period}; ${result.rainfall_source})`,
-      `Roof: ${result.roof_area_m2} m² (${result.roof_material_label}, runoff coeff ${result.runoff_coefficient})`,
-      `Gross Collection: ${Math.round(result.gross_collection_l).toLocaleString()} L/yr`,
-      `Estimated Usable Water (${Math.round((1 - result.system_loss_rate) * 100)}% net): ${Math.round(result.usable_collection_l).toLocaleString()} L/yr (~${Math.round(result.avg_daily_collection_l).toLocaleString()} L/day)`,
-      `Recommended Tank: ${result.recommended_tank_l.toLocaleString()} L`,
-      `Indicative Cost: $${result.indicative_cost.toLocaleString()} · Est. Annual Savings: $${result.estimated_annual_savings.toLocaleString()}/yr`,
+      `Rainwise — ${result.location_name}`,
+      `${result.annual_rainfall_mm} mm (${result.rainfall_period}; ${result.rainfall_source})`,
+      `${result.roof_area_m2} m² (${matLabel}, ${result.runoff_coefficient})`,
+      `${t.calculator.kpiGross}: ${Math.round(result.gross_collection_l).toLocaleString()} L/yr`,
+      `${t.calculator.kpiUsable} (${Math.round((1 - result.system_loss_rate) * 100)}%): ${Math.round(result.usable_collection_l).toLocaleString()} L/yr (~${Math.round(result.avg_daily_collection_l).toLocaleString()} ${t.calculator.kpiDailySuffix})`,
+      `${t.calculator.kpiTank}: ${result.recommended_tank_l.toLocaleString()} L`,
+      `${t.calculator.kpiCost}: $${result.indicative_cost.toLocaleString()} · ${t.calculator.kpiSavingsPrefix} $${result.estimated_annual_savings.toLocaleString()}/yr`,
     ].join('\n');
     try {
       await navigator.clipboard.writeText(summary);
@@ -320,11 +323,11 @@ export function CalculatorWorkspace({
       {result && (
         <div className="hidden print-only border-b border-slate-300 pb-4 mb-6">
           <div className="flex items-baseline justify-between">
-            <h1 className="font-display text-2xl font-bold text-slate-900">Rainwise Feasibility Report</h1>
-            <span className="text-xs text-slate-600">Generated {new Date().toLocaleDateString()}</span>
+            <h1 className="font-display text-2xl font-bold text-slate-900">Rainwise</h1>
+            <span className="text-xs text-slate-600">{new Date().toLocaleDateString()}</span>
           </div>
           <p className="mt-1 text-sm text-slate-700">
-            Site: <strong>{result.location_name}</strong> · Source: {result.rainfall_source} ({result.rainfall_period})
+            <strong>{result.location_name}</strong> · {result.rainfall_source} ({result.rainfall_period})
           </p>
         </div>
       )}
@@ -335,19 +338,19 @@ export function CalculatorWorkspace({
         <div className="lg:col-span-6 rounded-xl border border-slate-800/90 bg-[#0E1730] p-5 sm:p-6 space-y-6">
           <div>
             <h2 className="font-display text-xl font-semibold text-slate-50">
-              Site &amp; Catchment Parameters
+              {t.calculator.formTitle}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Search a location for historical observed precipitation, or adjust monthly rainfall manually.
+              {t.calculator.formSubtitle}
             </p>
           </div>
 
           {/* Step 1: Location Lookup */}
           <form onSubmit={handleSearchLocation} className="space-y-3">
-            <div className="flex items-end gap-2.5">
-              <div className="flex-1">
+            <div className="flex flex-wrap sm:flex-nowrap items-end gap-2.5">
+              <div className="flex-1 min-w-[180px]">
                 <label htmlFor="rw-location-input" className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Location (City, Town, or Region)
+                  {t.calculator.locationLabel}
                 </label>
                 <div className="relative">
                   <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -356,14 +359,14 @@ export function CalculatorWorkspace({
                     type="text"
                     value={locationQuery}
                     onChange={(e) => setLocationQuery(e.target.value)}
-                    placeholder="e.g., Bengaluru, Seattle, Melbourne"
+                    placeholder={t.calculator.locationPlaceholder}
                     className="w-full rounded-lg border border-slate-700 bg-[#070D1F] pl-9 pr-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
                   />
                 </div>
               </div>
               <div className="w-36 sm:w-40">
                 <label htmlFor="rw-year-select" className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Historical Period
+                  {t.calculator.periodLabel}
                 </label>
                 <select
                   id="rw-year-select"
@@ -376,7 +379,7 @@ export function CalculatorWorkspace({
                   }}
                   className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2.5 text-sm font-mono-tabular text-slate-100 focus:border-cyan-400"
                 >
-                  <option value="1990-2025">1990–2025 Avg</option>
+                  <option value="1990-2025">{t.calculator.periodAvgOption}</option>
                   {[0, 1, 2, 3, 4].map((offset) => {
                     const yr = lastCompletedYear - offset;
                     return (
@@ -393,7 +396,7 @@ export function CalculatorWorkspace({
                 className="inline-flex h-[42px] items-center gap-1.5 rounded-lg bg-violet-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-violet-500 whitespace-nowrap shrink-0 disabled:opacity-60"
               >
                 <Search className="h-3.5 w-3.5" />
-                {lookupState === 'searching' ? 'Searching...' : 'Find Place'}
+                {lookupState === 'searching' ? t.calculator.searching : t.calculator.findPlace}
               </button>
             </div>
 
@@ -401,11 +404,11 @@ export function CalculatorWorkspace({
             {matchedPlaces.length > 0 && (
               <div className="rounded-lg border border-violet-500/40 bg-[#091124] p-2.5 space-y-1.5">
                 <p className="px-1.5 text-xs font-medium text-violet-200">
-                  Confirm matched location to fetch{' '}
+                  {t.calculator.confirmPromptPrefix}{' '}
                   {historicalPeriod === '1990-2025'
-                    ? '1990–2025 historical average'
-                    : `${historicalPeriod} historical`}{' '}
-                  rainfall:
+                    ? t.calculator.confirmPromptAvg
+                    : `${historicalPeriod}`}{' '}
+                  {t.calculator.confirmPromptSuffix}
                 </p>
                 <div className="divide-y divide-slate-800/80">
                   {matchedPlaces.map((place) => (
@@ -429,11 +432,11 @@ export function CalculatorWorkspace({
               <div className="flex items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-950/30 px-3 py-2 text-xs text-cyan-200">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                 <span>
-                  Retrieving{' '}
+                  {t.calculator.fetchingRainPrefix}{' '}
                   {historicalPeriod === '1990-2025'
-                    ? '1990–2025 36-year average'
-                    : `observed ${historicalPeriod}`}{' '}
-                  historical rainfall archive...
+                    ? t.calculator.fetchingRainAvg
+                    : `${historicalPeriod}`}{' '}
+                  {t.calculator.fetchingRainSuffix}
                 </span>
               </div>
             )}
@@ -449,12 +452,12 @@ export function CalculatorWorkspace({
                   }}
                   className="shrink-0 font-semibold text-amber-100 underline underline-offset-2"
                 >
-                  Edit Manually
+                  {t.calculator.editManually}
                 </button>
               </div>
             )}
 
-            {/* Provenance Metadata Line (Zero-pill inline typography) */}
+            {/* Provenance Metadata Line */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2.5 text-xs text-slate-400">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-slate-200 font-medium font-mono-tabular">
@@ -471,7 +474,7 @@ export function CalculatorWorkspace({
                 className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-medium whitespace-nowrap"
               >
                 <Edit3 className="h-3.5 w-3.5" />
-                {manualEditOpen ? 'Hide Monthly Editor' : 'Edit Rainfall Manually'}
+                {manualEditOpen ? t.calculator.hideMonthlyEditor : t.calculator.editRainfallBtn}
               </button>
             </div>
           </form>
@@ -480,15 +483,17 @@ export function CalculatorWorkspace({
           {manualEditOpen && (
             <div className="rounded-lg border border-slate-700/80 bg-[#080E20] p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-200">Monthly Rainfall (mm)</span>
+                <span className="font-medium text-slate-200">{t.calculator.monthlyRainfallHeading}</span>
                 <span className="font-mono-tabular text-cyan-300">
-                  Total: {annualRainfallSum.toLocaleString()} mm
+                  {t.calculator.totalLabel} {annualRainfallSum.toLocaleString()} mm
                 </span>
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 {MONTH_NAMES.map((m, idx) => (
                   <label key={m} className="block">
-                    <span className="block text-[11px] text-slate-400 mb-1">{m}</span>
+                    <span className="block text-[11px] text-slate-400 mb-1">
+                      {t.common.months[idx] ?? m}
+                    </span>
                     <input
                       type="number"
                       min={0}
@@ -508,7 +513,7 @@ export function CalculatorWorkspace({
           <form onSubmit={handleCalculate} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Roof Length (m)</span>
+                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.calculator.roofLengthLabel}</span>
                 <input
                   type="number"
                   min={0.5}
@@ -521,7 +526,7 @@ export function CalculatorWorkspace({
               </label>
 
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Roof Width (m)</span>
+                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.calculator.roofWidthLabel}</span>
                 <input
                   type="number"
                   min={0.5}
@@ -534,7 +539,7 @@ export function CalculatorWorkspace({
               </label>
 
               <div className="rounded-lg border border-slate-800 bg-[#091124] px-3 py-2 flex flex-col justify-center">
-                <span className="text-[11px] text-slate-400">Calculated Roof Area</span>
+                <span className="text-[11px] text-slate-400">{t.calculator.calculatedAreaLabel}</span>
                 <span className="font-mono-tabular text-base font-semibold text-cyan-300">
                   {roofArea.toLocaleString()} m²
                 </span>
@@ -543,7 +548,7 @@ export function CalculatorWorkspace({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Roof Material</span>
+                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.calculator.roofMaterialLabel}</span>
                 <select
                   value={roofMaterial}
                   onChange={(e) => setRoofMaterial(e.target.value as RoofMaterialKey)}
@@ -551,7 +556,7 @@ export function CalculatorWorkspace({
                 >
                   {(Object.keys(ROOF_MATERIALS) as RoofMaterialKey[]).map((key) => (
                     <option key={key} value={key}>
-                      {ROOF_MATERIALS[key].label} ({ROOF_MATERIALS[key].runoff_coefficient})
+                      {t.common.roofMaterials[key].label} ({ROOF_MATERIALS[key].runoff_coefficient})
                     </option>
                   ))}
                 </select>
@@ -559,7 +564,7 @@ export function CalculatorWorkspace({
 
               <label className="block">
                 <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Household Water Demand (L/day)
+                  {t.calculator.demandLabel}
                 </span>
                 <input
                   type="number"
@@ -576,7 +581,7 @@ export function CalculatorWorkspace({
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                  System Loss Assumption (%)
+                  {t.calculator.lossLabel}
                 </span>
                 <input
                   type="number"
@@ -591,7 +596,7 @@ export function CalculatorWorkspace({
 
               <label className="block">
                 <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Local Water Tariff (USD / kL)
+                  {t.calculator.tariffLabel}
                 </span>
                 <input
                   type="number"
@@ -622,7 +627,7 @@ export function CalculatorWorkspace({
                 disabled={calcLoading}
                 className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap disabled:opacity-60"
               >
-                {calcLoading ? 'Calculating...' : 'Calculate Feasibility'}
+                {calcLoading ? t.calculator.calculatingBtn : t.calculator.calculateBtn}
               </button>
 
               {allowSave && result && (
@@ -634,14 +639,14 @@ export function CalculatorWorkspace({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/50 bg-violet-600/20 px-4 py-2.5 text-sm font-medium text-violet-100 transition-colors hover:bg-violet-600/35 whitespace-nowrap disabled:opacity-60"
                   >
                     <Save className="h-4 w-4" />
-                    {saving ? 'Saving...' : 'Save to History'}
+                    {saving ? t.calculator.savingBtn : t.calculator.saveHistoryBtn}
                   </button>
                 ) : (
                   <Link
                     to="/login"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-4 py-2.5 text-xs font-medium text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap"
                   >
-                    {isConfigured ? 'Sign in to Save History' : 'Sign-in Required to Save'}
+                    {isConfigured ? t.calculator.signInToSave : t.calculator.signInRequired}
                   </Link>
                 )
               )}
@@ -664,14 +669,14 @@ export function CalculatorWorkspace({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
-                Interactive 3D Catchment Model
+                {t.calculator.modelTitle}
               </h3>
               <p className="text-xs text-slate-400">
-                Drag to orbit · Water level &amp; roof finish reflect your parameters
+                {t.calculator.modelSubtitle}
               </p>
             </div>
             <span className="font-mono-tabular text-xs text-cyan-300">
-              {ROOF_MATERIALS[roofMaterial].label.split(' / ')[0]} ({ROOF_MATERIALS[roofMaterial].runoff_coefficient})
+              {t.common.roofMaterials[roofMaterial].shortLabel} ({ROOF_MATERIALS[roofMaterial].runoff_coefficient})
             </span>
           </div>
 
@@ -693,10 +698,10 @@ export function CalculatorWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-bold text-slate-50 print:text-slate-900">
-                Feasibility Results · {result.location_name}
+                {t.calculator.resultsHeadingPrefix} · {result.location_name}
               </h2>
               <p className="text-xs text-slate-400 print-muted">
-                All figures below are engineering estimates based on stated runoff coefficients and loss assumptions.
+                {t.calculator.resultsDisclaimer}
               </p>
             </div>
 
@@ -707,7 +712,7 @@ export function CalculatorWorkspace({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E1730] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-cyan-400/50 whitespace-nowrap"
               >
                 {copiedSummary ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedSummary ? 'Copied Summary' : 'Copy Summary'}
+                {copiedSummary ? t.calculator.copiedSummary : t.calculator.copySummary}
               </button>
               <button
                 type="button"
@@ -715,7 +720,7 @@ export function CalculatorWorkspace({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E1730] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-cyan-400/50 whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
-                Export JSON
+                {t.calculator.exportJson}
               </button>
               <button
                 type="button"
@@ -723,16 +728,16 @@ export function CalculatorWorkspace({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-500 whitespace-nowrap"
               >
                 {downloadedPdf ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <FileText className="h-3.5 w-3.5" />}
-                {downloadedPdf ? 'PDF Downloaded' : 'Download PDF Report'}
+                {downloadedPdf ? t.calculator.pdfDownloaded : t.calculator.downloadPdf}
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                title="Open browser print dialog"
+                title={t.calculator.printBtn}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E1730] px-3 py-2 text-xs font-medium text-slate-300 hover:border-cyan-400/50 whitespace-nowrap"
               >
                 <Printer className="h-3.5 w-3.5" />
-                Print
+                {t.calculator.printBtn}
               </button>
             </div>
           </div>
@@ -740,7 +745,7 @@ export function CalculatorWorkspace({
           {/* 4-Column KPI Strip */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-4">
-              <p className="text-xs text-slate-400 print-muted">Annual Gross Potential</p>
+              <p className="text-xs text-slate-400 print-muted">{t.calculator.kpiGross}</p>
               <p className="mt-1 font-mono-tabular text-2xl font-bold text-slate-50 print:text-slate-900">
                 {Math.round(result.gross_collection_l).toLocaleString()} L
               </p>
@@ -750,33 +755,34 @@ export function CalculatorWorkspace({
             </div>
 
             <div className="print-surface rounded-xl border border-cyan-500/30 bg-[#0E1730] p-4">
-              <p className="text-xs text-cyan-300 print-muted">Est. Usable Water (Net)</p>
+              <p className="text-xs text-cyan-300 print-muted">{t.calculator.kpiUsable}</p>
               <p className="mt-1 font-mono-tabular text-2xl font-bold text-cyan-300 print:text-slate-900">
                 {Math.round(result.usable_collection_l).toLocaleString()} L
               </p>
               <p className="mt-1 text-xs text-slate-400 print-muted">
-                ~{Math.round(result.avg_daily_collection_l).toLocaleString()} L/day · {result.demand_coverage_pct}% of demand
+                ~{Math.round(result.avg_daily_collection_l).toLocaleString()} {t.calculator.kpiDailySuffix} ·{' '}
+                {result.demand_coverage_pct}{t.calculator.kpiDemandPctSuffix}
               </p>
             </div>
 
             <div className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-4">
-              <p className="text-xs text-slate-400 print-muted">Recommended Storage Tank</p>
+              <p className="text-xs text-slate-400 print-muted">{t.calculator.kpiTank}</p>
               <p className="mt-1 font-mono-tabular text-2xl font-bold text-violet-300 print:text-slate-900">
                 {result.recommended_tank_l.toLocaleString()} L
               </p>
               <p className="mt-1 text-xs text-slate-400 print-muted">
-                21-day dry buffer capped at 35% yield
+                {t.calculator.kpiTankSub}
               </p>
             </div>
 
             <div className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-4">
-              <p className="text-xs text-slate-400 print-muted">Indicative Cost &amp; Savings</p>
+              <p className="text-xs text-slate-400 print-muted">{t.calculator.kpiCost}</p>
               <p className="mt-1 font-mono-tabular text-2xl font-bold text-slate-50 print:text-slate-900">
                 ${result.indicative_cost.toLocaleString()}
               </p>
               <p className="mt-1 text-xs text-emerald-300 print-muted">
-                Est. savings: ${result.estimated_annual_savings.toLocaleString()}/yr
-                {result.estimated_payback_years ? ` (~${result.estimated_payback_years} yr payback)` : ''}
+                {t.calculator.kpiSavingsPrefix} ${result.estimated_annual_savings.toLocaleString()}/yr
+                {result.estimated_payback_years ? ` (~${result.estimated_payback_years} ${t.calculator.kpiPaybackSuffix})` : ''}
               </p>
             </div>
           </div>
@@ -788,35 +794,36 @@ export function CalculatorWorkspace({
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-5 space-y-2.5">
               <h3 className="font-display text-base font-semibold text-slate-100">
-                Recommended Harvesting Method
+                {t.calculator.methodCardTitle}
               </h3>
               <p className="text-sm leading-relaxed text-slate-300 print-muted">
                 {result.harvesting_method}
               </p>
               <p className="text-xs text-slate-400 print-muted">
-                Water quality note: {result.assumptions.water_quality_note}
+                {t.calculator.waterQualityPrefix}{' '}
+                {t.common.roofMaterials[result.roof_material]?.waterQualityNote ?? result.assumptions.water_quality_note}
               </p>
             </section>
 
             <section className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-5 space-y-2">
               <h3 className="font-display text-base font-semibold text-slate-100">
-                Calculation Formulas &amp; Estimates Disclosure
+                {t.calculator.assumptionsTitle}
               </h3>
               <ul className="space-y-1.5 text-xs leading-relaxed text-slate-300 print-muted">
                 <li>
-                  <strong className="text-slate-200 print:text-slate-900">Formula:</strong>{' '}
+                  <strong className="text-slate-200 print:text-slate-900">{t.calculator.labelFormula}</strong>{' '}
                   {result.assumptions.formula}
                 </li>
                 <li>
-                  <strong className="text-slate-200 print:text-slate-900">System Loss:</strong>{' '}
+                  <strong className="text-slate-200 print:text-slate-900">{t.calculator.labelSystemLoss}</strong>{' '}
                   {result.assumptions.system_loss_explanation}
                 </li>
                 <li>
-                  <strong className="text-slate-200 print:text-slate-900">Tank Sizing:</strong>{' '}
+                  <strong className="text-slate-200 print:text-slate-900">{t.calculator.labelTankSizing}</strong>{' '}
                   {result.assumptions.tank_sizing_basis}
                 </li>
                 <li>
-                  <strong className="text-slate-200 print:text-slate-900">Cost Estimate:</strong>{' '}
+                  <strong className="text-slate-200 print:text-slate-900">{t.calculator.labelCostEstimate}</strong>{' '}
                   {result.assumptions.cost_disclaimer}
                 </li>
               </ul>

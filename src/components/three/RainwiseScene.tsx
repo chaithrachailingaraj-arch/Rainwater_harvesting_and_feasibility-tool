@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { ROOF_MATERIALS, type RoofMaterialKey } from '../../lib/rainwiseMath';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   createContactShadowTexture,
   createCourtyardGridTexture,
@@ -20,6 +21,7 @@ export interface RainwiseSceneProps {
   roofLengthM?: number;
   roofWidthM?: number;
   showControlsDock?: boolean;
+  controlledPreset?: CameraPreset;
   onRoofMaterialChange?: (mat: RoofMaterialKey) => void;
   className?: string;
 }
@@ -591,16 +593,24 @@ export function RainwiseScene({
   roofLengthM = 12,
   roofWidthM = 9,
   showControlsDock = true,
+  controlledPreset,
   onRoofMaterialChange,
   className = '',
 }: RainwiseSceneProps) {
-  const [preset, setPreset] = useState<CameraPreset>('overview');
+  const { t } = useLanguage();
+  const [preset, setPreset] = useState<CameraPreset>(controlledPreset ?? 'overview');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const activeTransitionRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (controlledPreset) {
+      setPreset(controlledPreset);
+    }
+  }, [controlledPreset]);
 
   const webglAvailable = useMemo(() => hasWebGLSupport(), []);
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
@@ -620,7 +630,7 @@ export function RainwiseScene({
         <StaticSvgFallback roofMaterial={roofMaterial} tankFillRatio={tankFillRatio} />
         {contextLost && (
           <div className="absolute bottom-3 left-3 rounded-lg bg-[#0E1730] px-3 py-1.5 text-xs text-slate-300 border border-slate-700/80">
-            3D WebGL context paused — showing architectural cross-section fallback.
+            {t.scene3d.fallbackNotice}
           </div>
         )}
       </div>
@@ -720,7 +730,7 @@ export function RainwiseScene({
             onClick={() => setDockCollapsed((v) => !v)}
             className="pointer-events-auto mb-1.5 rounded-md border border-slate-700/80 bg-[#0B1328]/95 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-cyan-400/60 hover:text-cyan-200 whitespace-nowrap"
           >
-            {dockCollapsed ? 'Show 3D Controls' : 'Hide Controls'}
+            {dockCollapsed ? t.scene3d.showControls : t.scene3d.hideControls}
           </button>
 
           {!dockCollapsed && (
@@ -737,7 +747,7 @@ export function RainwiseScene({
                         : 'text-slate-300 hover:bg-slate-800/80 border border-transparent'
                     }`}
                   >
-                    {CAMERA_PRESETS[key].label}
+                    {t.scene3d.presets[key]}
                   </button>
                 ))}
               </div>
@@ -746,7 +756,7 @@ export function RainwiseScene({
                 <>
                   <span className="h-4 w-px bg-slate-700/80" aria-hidden="true" />
                   <label className="flex items-center gap-2 text-xs text-slate-300">
-                    <span className="whitespace-nowrap">Roof Finish</span>
+                    <span className="whitespace-nowrap">{t.scene3d.roofFinish}</span>
                     <select
                       value={roofMaterial}
                       onChange={(e) => onRoofMaterialChange(e.target.value as RoofMaterialKey)}
@@ -754,7 +764,7 @@ export function RainwiseScene({
                     >
                       {(Object.keys(ROOF_MATERIALS) as RoofMaterialKey[]).map((key) => (
                         <option key={key} value={key}>
-                          {ROOF_MATERIALS[key].label}
+                          {t.common.roofMaterials[key].label}
                         </option>
                       ))}
                     </select>

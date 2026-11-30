@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
   createReminder,
   deleteReminderRecord,
@@ -21,6 +22,7 @@ import {
   toggleReminderComplete,
   type MaintenanceReminderRecord,
 } from '../lib/apiClient';
+import type { TranslationDict } from '../lib/i18n';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
 export type ComponentType = 'gutter' | 'first_flush' | 'filter' | 'tank' | 'pump';
@@ -40,44 +42,11 @@ export interface MaintenanceTask {
   created_at: string;
 }
 
-const COMPONENT_LABELS: Record<ComponentType, string> = {
-  gutter: 'Gutters & Leaf Guards',
-  first_flush: 'First-Flush Diverter',
-  filter: 'Inlet / Cartridge Filter',
-  tank: 'Storage Cistern Tank',
-  pump: 'Booster / Submersible Pump',
-};
-
-const QUICK_PRESETS: Array<{
-  title: string;
-  component_type: ComponentType;
-  interval_days: number;
-  notes: string;
-}> = [
-  {
-    title: 'Clean Gutter',
-    component_type: 'gutter',
-    interval_days: 90,
-    notes: 'Remove leaves, twigs, and sediment along roof eaves and check downspout screens.',
-  },
-  {
-    title: 'Check Filter',
-    component_type: 'filter',
-    interval_days: 60,
-    notes: 'Rinse stainless inlet mesh and inspect cartridge pressure drop.',
-  },
-  {
-    title: 'Drain First-Flush Diverter',
-    component_type: 'first_flush',
-    interval_days: 30,
-    notes: 'Open cleanout cap to purge accumulated roof dust and debris.',
-  },
-  {
-    title: 'Inspect Cistern & Mosquito Mesh',
-    component_type: 'tank',
-    interval_days: 180,
-    notes: 'Verify light-tight tank lid seals, overflow insect screen, and water clarity.',
-  },
+const PRESET_DEFS: Array<{ component_type: ComponentType; interval_days: number }> = [
+  { component_type: 'gutter', interval_days: 90 },
+  { component_type: 'filter', interval_days: 60 },
+  { component_type: 'first_flush', interval_days: 30 },
+  { component_type: 'tank', interval_days: 180 },
 ];
 
 const LOCAL_STORAGE_KEY = 'rainwise_maintenance_schedule_v1';
@@ -109,33 +78,44 @@ function diffDaysFromToday(dueIso: string): number {
   return Math.round((dueMs - todayMs) / (1000 * 60 * 60 * 24));
 }
 
-export function getTaskStatus(task: MaintenanceTask): {
+export function getTaskStatus(
+  task: MaintenanceTask,
+  labels?: TranslationDict['maintenance'],
+): {
   status: TaskStatus;
   deltaDays: number;
   label: string;
 } {
   if (task.is_completed) {
-    return { status: 'completed', deltaDays: 0, label: 'Completed' };
+    return { status: 'completed', deltaDays: 0, label: labels?.statusCompleted || 'Completed' };
   }
   const delta = diffDaysFromToday(task.next_due_date);
   if (delta < 0) {
     return {
       status: 'overdue',
       deltaDays: delta,
-      label: `Overdue ${Math.abs(delta)}d`,
+      label: `${labels?.statusOverduePrefix || 'Overdue'} ${Math.abs(delta)}d`,
     };
   }
   if (delta === 0) {
-    return { status: 'due_soon', deltaDays: 0, label: 'Due Today' };
+    return { status: 'due_soon', deltaDays: 0, label: labels?.statusDueToday || 'Due Today' };
   }
   if (delta <= 7) {
-    return { status: 'due_soon', deltaDays: delta, label: `Due in ${delta}d` };
+    return {
+      status: 'due_soon',
+      deltaDays: delta,
+      label: `${labels?.statusDueInPrefix || 'Due in'} ${delta}d`,
+    };
   }
-  return { status: 'scheduled', deltaDays: delta, label: `In ${delta}d` };
+  return {
+    status: 'scheduled',
+    deltaDays: delta,
+    label: `${labels?.statusInPrefix || 'In'} ${delta}d`,
+  };
 }
 
-function StatusBadge({ task }: { task: MaintenanceTask }) {
-  const info = getTaskStatus(task);
+function StatusBadge({ task, labels }: { task: MaintenanceTask; labels: TranslationDict['maintenance'] }) {
+  const info = getTaskStatus(task, labels);
 
   if (info.status === 'overdue') {
     return (
@@ -159,7 +139,7 @@ function StatusBadge({ task }: { task: MaintenanceTask }) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 whitespace-nowrap">
         <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-        <span>Completed</span>
+        <span>{info.label}</span>
       </span>
     );
   }
@@ -197,6 +177,7 @@ export interface MaintenanceScheduleProps {
 
 export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProps) {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const useRemoteSync = Boolean(user && isSupabaseConfigured && supabase);
 
   const [tasks, setTasks] = useState<MaintenanceTask[]>([]);
@@ -262,8 +243,8 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
 
   const attentionTasks = useMemo(
     () =>
-      tasks.filter((t) => {
-        const st = getTaskStatus(t).status;
+      tasks.filter((task) => {
+        const st = getTaskStatus(task).status;
         return st === 'overdue' || st === 'due_soon';
       }),
     [tasks],
@@ -272,9 +253,9 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
   // Trigger automatic local browser notification once per day for overdue/due-today tasks when granted
   useEffect(() => {
     if (!notificationSupported || notifPermission !== 'granted' || loading) return;
-    const dueNow = tasks.filter((t) => {
-      if (t.is_completed) return false;
-      return diffDaysFromToday(t.next_due_date) <= 0;
+    const dueNow = tasks.filter((task) => {
+      if (task.is_completed) return false;
+      return diffDaysFromToday(task.next_due_date) <= 0;
     });
     if (dueNow.length === 0) return;
 
@@ -283,7 +264,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       if (localStorage.getItem(NOTIF_LOG_KEY) === today) return;
       const summaryNames = dueNow
         .slice(0, 3)
-        .map((t) => t.title)
+        .map((task) => task.title)
         .join(', ');
       new window.Notification('Rainwise Maintenance Due', {
         body: `${dueNow.length} rainwater task${dueNow.length > 1 ? 's' : ''} due: ${summaryNames}`,
@@ -333,7 +314,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       attentionTasks.length > 0
         ? attentionTasks
             .slice(0, 3)
-            .map((t) => `${t.title} (${getTaskStatus(t).label})`)
+            .map((task) => `${task.title} (${getTaskStatus(task, t.maintenance).label})`)
             .join(' · ')
         : 'All rainwater harvesting maintenance tasks are up to date.';
     try {
@@ -390,11 +371,11 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     setFormError('');
     const cleaned = title.trim();
     if (!cleaned) {
-      setFormError('Enter a maintenance task name (e.g., Clean Gutter).');
+      setFormError(t.maintenance.formNameError);
       return;
     }
     if (!Number.isFinite(intervalDays) || intervalDays < 1 || intervalDays > 1825) {
-      setFormError('Recurrence interval must be between 1 and 1825 days.');
+      setFormError(t.maintenance.formIntervalError);
       return;
     }
     setSubmitting(true);
@@ -415,12 +396,14 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     }
   };
 
-  const handleApplyPreset = (preset: (typeof QUICK_PRESETS)[number]) => {
-    setTitle(preset.title);
-    setComponentType(preset.component_type);
-    setIntervalDays(preset.interval_days);
-    setNextDueDate(addDaysIso(todayIso(), preset.interval_days));
-    setNotes(preset.notes);
+  const handleApplyPreset = (idx: number) => {
+    const def = PRESET_DEFS[idx];
+    const copy = t.maintenance.presets[idx];
+    setTitle(copy.title);
+    setComponentType(def.component_type);
+    setIntervalDays(def.interval_days);
+    setNextDueDate(addDaysIso(todayIso(), def.interval_days));
+    setNotes(copy.notes);
     setFormError('');
   };
 
@@ -438,17 +421,17 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     }
 
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id
+      prev.map((item) =>
+        item.id === task.id
           ? {
-              ...t,
+              ...item,
               next_due_date: nextDate,
               is_completed: false,
               completed_at: nowIso,
               last_logged_at: nowIso,
-              completion_count: (t.completion_count || 0) + 1,
+              completion_count: (item.completion_count || 0) + 1,
             }
-          : t,
+          : item,
       ),
     );
   };
@@ -465,16 +448,16 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     }
     const nowIso = new Date().toISOString();
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id
+      prev.map((item) =>
+        item.id === task.id
           ? {
-              ...t,
+              ...item,
               is_completed: nextCompleted,
               completed_at: nextCompleted ? nowIso : null,
-              last_logged_at: nextCompleted ? nowIso : t.last_logged_at,
-              completion_count: nextCompleted ? (t.completion_count || 0) + 1 : t.completion_count || 0,
+              last_logged_at: nextCompleted ? nowIso : item.last_logged_at,
+              completion_count: nextCompleted ? (item.completion_count || 0) + 1 : item.completion_count || 0,
             }
-          : t,
+          : item,
       ),
     );
   };
@@ -488,7 +471,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
         return;
       }
     }
-    setTasks((prev) => prev.filter((t) => t.id !== id));
+    setTasks((prev) => prev.filter((item) => item.id !== id));
   };
 
   const stats = useMemo(() => {
@@ -496,12 +479,12 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     let dueSoon = 0;
     let scheduled = 0;
     let completions = 0;
-    for (const t of tasks) {
-      const st = getTaskStatus(t).status;
+    for (const item of tasks) {
+      const st = getTaskStatus(item).status;
       if (st === 'overdue') overdue++;
       else if (st === 'due_soon') dueSoon++;
       else if (st === 'scheduled') scheduled++;
-      completions += t.completion_count || (t.completed_at ? 1 : 0);
+      completions += item.completion_count || (item.completed_at ? 1 : 0);
     }
     return { overdue, dueSoon, scheduled, completions };
   }, [tasks]);
@@ -513,20 +496,20 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     });
     if (filter === 'all') return sorted;
     if (filter === 'attention') {
-      return sorted.filter((t) => {
-        const s = getTaskStatus(t).status;
+      return sorted.filter((item) => {
+        const s = getTaskStatus(item).status;
         return s === 'overdue' || s === 'due_soon';
       });
     }
     if (filter === 'scheduled') {
-      return sorted.filter((t) => getTaskStatus(t).status === 'scheduled');
+      return sorted.filter((item) => getTaskStatus(item).status === 'scheduled');
     }
-    return sorted.filter((t) => t.is_completed);
+    return sorted.filter((item) => item.is_completed);
   }, [tasks, filter]);
 
   return (
     <section
-      aria-label="Maintenance Schedule"
+      aria-label={t.maintenance.title}
       className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-5 sm:p-6 space-y-6"
     >
       {/* Header & Browser Notification Controls */}
@@ -534,15 +517,14 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-xl font-semibold text-slate-50">
-              Maintenance Schedule
+              {t.maintenance.title}
             </h2>
             <span className="text-xs text-slate-400">
-              · {useRemoteSync ? 'Synced to your account' : 'Saved locally in browser'}
+              · {useRemoteSync ? t.maintenance.syncedNote : t.maintenance.localNote}
             </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-400 max-w-2xl">
-            Log recurring rainwater system upkeep like cleaning gutters, checking inlet filters, and draining
-            first-flush diverters with status badges and optional local browser notifications.
+            {t.maintenance.subtitle}
           </p>
         </div>
 
@@ -554,7 +536,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
               className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-3 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-950/70 whitespace-nowrap"
             >
               <Bell className="h-3.5 w-3.5 text-cyan-400" />
-              Check Browser Alerts
+              {t.maintenance.checkAlerts}
             </button>
           ) : (
             <button
@@ -567,7 +549,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
               ) : (
                 <Bell className="h-3.5 w-3.5 text-violet-300" />
               )}
-              {notifPermission === 'denied' ? 'Alerts Blocked in Browser' : 'Enable Browser Alerts'}
+              {notifPermission === 'denied' ? t.maintenance.alertsBlocked : t.maintenance.enableAlerts}
             </button>
           )}
         </div>
@@ -583,23 +565,23 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       {!compact && (
         <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">Overdue Tasks</p>
+            <p className="text-[11px] text-slate-400">{t.maintenance.statOverdue}</p>
             <p className={`mt-1 font-mono-tabular text-xl font-bold ${stats.overdue > 0 ? 'text-rose-300' : 'text-slate-100'}`}>
               {stats.overdue}
             </p>
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">Due Within 7 Days</p>
+            <p className="text-[11px] text-slate-400">{t.maintenance.statDueSoon}</p>
             <p className={`mt-1 font-mono-tabular text-xl font-bold ${stats.dueSoon > 0 ? 'text-amber-300' : 'text-slate-100'}`}>
               {stats.dueSoon}
             </p>
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">Scheduled</p>
+            <p className="text-[11px] text-slate-400">{t.maintenance.statScheduled}</p>
             <p className="mt-1 font-mono-tabular text-xl font-bold text-cyan-300">{stats.scheduled}</p>
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">Completions Logged</p>
+            <p className="text-[11px] text-slate-400">{t.maintenance.statCompletions}</p>
             <p className="mt-1 font-mono-tabular text-xl font-bold text-violet-300">{stats.completions}</p>
           </div>
         </div>
@@ -608,12 +590,12 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       {/* Quick Preset Fillers + Add Task Form */}
       <div className="rounded-lg border border-slate-800 bg-[#091124] p-4 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400 mr-1">Quick Templates:</span>
-          {QUICK_PRESETS.map((preset) => (
+          <span className="text-xs text-slate-400 mr-1">{t.maintenance.quickTemplates}</span>
+          {t.maintenance.presets.map((preset, idx) => (
             <button
               key={preset.title}
               type="button"
-              onClick={() => handleApplyPreset(preset)}
+              onClick={() => handleApplyPreset(idx)}
               className="rounded-md border border-slate-700/90 bg-[#0E1730] px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap"
             >
               + {preset.title}
@@ -623,34 +605,34 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
 
         <form onSubmit={handleAddSubmit} className="grid gap-3 md:grid-cols-12 items-end">
           <label className="block md:col-span-4">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Task Name</span>
+            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.taskNameLabel}</span>
             <input
               type="text"
               maxLength={160}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Clean Gutter"
+              placeholder={t.maintenance.taskNamePlaceholder}
               className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
             />
           </label>
 
           <label className="block md:col-span-3">
-            <span className="block text-xs font-medium text-slate-300 mb-1">System Component</span>
+            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.componentLabel}</span>
             <select
               value={componentType}
               onChange={(e) => setComponentType(e.target.value as ComponentType)}
               className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs text-slate-100 focus:border-cyan-400"
             >
-              {(Object.keys(COMPONENT_LABELS) as ComponentType[]).map((key) => (
+              {(Object.keys(t.maintenance.components) as ComponentType[]).map((key) => (
                 <option key={key} value={key}>
-                  {COMPONENT_LABELS[key]}
+                  {t.maintenance.components[key]}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="block md:col-span-3">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Next Due Date</span>
+            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.dueDateLabel}</span>
             <input
               type="date"
               value={nextDueDate}
@@ -660,7 +642,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
           </label>
 
           <label className="block md:col-span-2">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Every (days)</span>
+            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.intervalLabel}</span>
             <input
               type="number"
               min={1}
@@ -672,13 +654,13 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
           </label>
 
           <label className="block md:col-span-10">
-            <span className="sr-only">Task Notes (optional)</span>
+            <span className="sr-only">{t.maintenance.notesPlaceholder}</span>
             <input
               type="text"
               maxLength={400}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional checklist notes (e.g., check downspout mesh & flush sediment valve)"
+              placeholder={t.maintenance.notesPlaceholder}
               className="w-full rounded-lg border border-slate-800 bg-[#070D1F] px-3 py-2 text-xs text-slate-300 placeholder:text-slate-500 focus:border-cyan-400"
             />
           </label>
@@ -690,7 +672,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap disabled:opacity-60"
             >
               <Plus className="h-3.5 w-3.5" />
-              {submitting ? 'Adding...' : 'Add Task'}
+              {submitting ? t.maintenance.addingBtn : t.maintenance.addTaskBtn}
             </button>
           </div>
 
@@ -700,12 +682,12 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#091124] p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#091124] p-1">
           {[
-            { id: 'all', label: `All (${tasks.length})` },
-            { id: 'attention', label: `Due & Overdue (${stats.overdue + stats.dueSoon})` },
-            { id: 'scheduled', label: `Scheduled (${stats.scheduled})` },
-            { id: 'completed', label: 'Completed' },
+            { id: 'all', label: `${t.maintenance.filterAll} (${tasks.length})` },
+            { id: 'attention', label: `${t.maintenance.filterAttention} (${stats.overdue + stats.dueSoon})` },
+            { id: 'scheduled', label: `${t.maintenance.filterScheduled} (${stats.scheduled})` },
+            { id: 'completed', label: t.maintenance.filterCompleted },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -728,7 +710,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs text-slate-300 hover:border-cyan-400/50 whitespace-nowrap"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
+          {t.common.refresh}
         </button>
       </div>
 
@@ -742,18 +724,16 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
         <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-950/30 p-3.5 text-xs text-rose-200">
           <span>{error}</span>
           <button type="button" onClick={loadTasks} className="font-semibold underline">
-            Retry
+            {t.common.retry}
           </button>
         </div>
       ) : filteredTasks.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-700 bg-[#091124] p-7 text-center space-y-2">
           <p className="text-sm text-slate-300">
-            {tasks.length === 0
-              ? 'No maintenance tasks logged yet.'
-              : 'No tasks match the selected filter.'}
+            {tasks.length === 0 ? t.maintenance.emptyTitle : t.maintenance.emptyFilteredTitle}
           </p>
           <p className="text-xs text-slate-400">
-            Use a quick template above like &ldquo;Clean Gutter&rdquo; or &ldquo;Check Filter&rdquo; to start tracking recurring upkeep.
+            {t.maintenance.emptyHint}
           </p>
         </div>
       ) : (
@@ -767,7 +747,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                 <button
                   type="button"
                   onClick={() => handleToggleCompleted(task)}
-                  aria-label={task.is_completed ? `Reopen ${task.title}` : `Mark ${task.title} complete`}
+                  aria-label={task.title}
                   className="mt-0.5 text-slate-400 hover:text-cyan-300 shrink-0"
                 >
                   {task.is_completed ? (
@@ -786,20 +766,24 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                     >
                       {task.title}
                     </h3>
-                    <StatusBadge task={task} />
+                    <StatusBadge task={task} labels={t.maintenance} />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
-                    <span>{COMPONENT_LABELS[task.component_type]}</span>
+                    <span>{t.maintenance.components[task.component_type]}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular">Next due {task.next_due_date}</span>
+                    <span className="font-mono-tabular">
+                      {t.maintenance.nextDuePrefix} {task.next_due_date}
+                    </span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular">Repeats every {task.interval_days}d</span>
+                    <span className="font-mono-tabular">
+                      {t.maintenance.repeatsPrefix} {task.interval_days}d
+                    </span>
                     {(task.completion_count || 0) > 0 && (
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tabular text-emerald-300">
-                          Logged {task.completion_count}×
+                          {t.maintenance.loggedPrefix} {task.completion_count}×
                         </span>
                       </>
                     )}
@@ -816,17 +800,17 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                   className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/45 bg-violet-600/20 px-3 py-1.5 text-xs font-medium text-violet-100 transition-colors hover:bg-violet-600/35 whitespace-nowrap"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
-                  Log Done (+{task.interval_days}d)
+                  {t.maintenance.logDonePrefix} (+{task.interval_days}d)
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleDeleteTask(task.id)}
-                  aria-label={`Delete task ${task.title}`}
+                  aria-label={`${t.common.remove} ${task.title}`}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#091124] px-2.5 py-1.5 text-xs text-slate-300 hover:border-rose-500/60 hover:text-rose-200 whitespace-nowrap"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Remove
+                  {t.common.remove}
                 </button>
               </div>
             </div>

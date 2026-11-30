@@ -9,6 +9,7 @@ import {
   Search,
   Wind,
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface GroundedSource {
   title: string;
@@ -64,6 +65,7 @@ function getAqiTone(category: string, aqi: number | null) {
 }
 
 export function WeatherDashboardWidget() {
+  const { t } = useLanguage();
   const [locationInput, setLocationInput] = useState('Portland, Oregon');
   const [weather, setWeather] = useState<LocalWeatherData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,7 +75,7 @@ export function WeatherDashboardWidget() {
   const fetchLocalWeather = useCallback(async (query: string) => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
-      setError('Enter at least 2 characters for a city or coordinates.');
+      setError(t.weather.minCharsError);
       setLoading(false);
       return;
     }
@@ -92,11 +94,12 @@ export function WeatherDashboardWidget() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t.weather.minCharsError]);
 
   useEffect(() => {
     fetchLocalWeather('Portland, Oregon');
-  }, [fetchLocalWeather]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,7 +108,7 @@ export function WeatherDashboardWidget() {
 
   const handleUseMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Geolocation is not supported in this browser.');
+      setError(t.weather.geoUnsupported);
       return;
     }
     setGeoLoading(true);
@@ -119,7 +122,7 @@ export function WeatherDashboardWidget() {
       },
       () => {
         setGeoLoading(false);
-        setError('Unable to read your current location. Enter a city name manually.');
+        setError(t.weather.geoFailed);
       },
       { timeout: 8000 },
     );
@@ -130,7 +133,7 @@ export function WeatherDashboardWidget() {
 
   return (
     <section
-      aria-label="Real-Time Local Weather and Air Quality"
+      aria-label={t.weather.title}
       className="mx-auto max-w-[1240px] px-5 pt-10 sm:px-8"
     >
       <div className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-5 sm:p-6 space-y-5">
@@ -138,34 +141,34 @@ export function WeatherDashboardWidget() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-slate-800/80 pb-5">
           <div className="space-y-1">
             <h2 className="font-display text-xl font-semibold text-slate-50">
-              Live Local Rainfall &amp; Air Quality
+              {t.weather.title}
             </h2>
             <p className="text-xs text-slate-400">
-              Real-time precipitation probability and AQI grounded via Google Search for catchment readiness.
+              {t.weather.subtitle}
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
             <label className="sr-only" htmlFor="weather-location-input">
-              Local weather location
+              {t.weather.title}
             </label>
             <input
               id="weather-location-input"
               type="text"
               value={locationInput}
               onChange={(e) => setLocationInput(e.target.value)}
-              placeholder="City or lat, lon"
+              placeholder={t.weather.placeholder}
               className="w-56 sm:w-64 rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
             />
             <button
               type="button"
               onClick={handleUseMyLocation}
               disabled={geoLoading || loading}
-              title="Use browser location"
+              title={t.weather.myLocation}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-2 text-xs font-medium text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap disabled:opacity-60"
             >
               <LocateFixed className="h-3.5 w-3.5 text-cyan-300" />
-              {geoLoading ? 'Locating...' : 'My Location'}
+              {geoLoading ? t.weather.locating : t.weather.myLocation}
             </button>
             <button
               type="submit"
@@ -173,7 +176,7 @@ export function WeatherDashboardWidget() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap disabled:opacity-60"
             >
               <Search className="h-3.5 w-3.5" />
-              {loading ? 'Checking...' : 'Check'}
+              {loading ? t.weather.checking : t.weather.check}
             </button>
           </form>
         </div>
@@ -194,7 +197,7 @@ export function WeatherDashboardWidget() {
               className="inline-flex items-center gap-1.5 rounded-md border border-rose-400/40 bg-rose-950/60 px-3 py-1.5 font-semibold text-rose-100 hover:bg-rose-900/60"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Retry
+              {t.common.retry}
             </button>
           </div>
         ) : weather ? (
@@ -209,7 +212,10 @@ export function WeatherDashboardWidget() {
                   </>
                 )}
                 <span aria-hidden="true">·</span>
-                <span>Updated {new Date(weather.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span>
+                  {t.weather.updated}{' '}
+                  {new Date(weather.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
                 {weather.providerLabel && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -223,7 +229,7 @@ export function WeatherDashboardWidget() {
                 className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200"
               >
                 <RefreshCw className="h-3 w-3" />
-                Refresh
+                {t.common.refresh}
               </button>
             </div>
 
@@ -233,7 +239,7 @@ export function WeatherDashboardWidget() {
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300">
                     <CloudRain className="h-4 w-4" />
-                    Rainfall Probability
+                    {t.weather.rainfallProb}
                   </span>
                   <span className="font-mono-tabular text-2xl font-bold text-slate-50">
                     {typeof rainPct === 'number' ? `${rainPct}%` : '—'}
@@ -248,7 +254,7 @@ export function WeatherDashboardWidget() {
                   </div>
                 )}
                 <p className="text-xs leading-relaxed text-slate-300">
-                  {weather.precipitationSummary || 'No precipitation summary returned.'}
+                  {weather.precipitationSummary || t.weather.noPrecipSummary}
                 </p>
               </div>
 
@@ -257,7 +263,7 @@ export function WeatherDashboardWidget() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-300">
                     <Wind className="h-4 w-4" />
-                    Air Quality (AQI)
+                    {t.weather.airQuality}
                   </span>
                   <span className="font-mono-tabular text-2xl font-bold text-slate-50">
                     {weather.aqiValue !== null ? weather.aqiValue : '—'}
@@ -274,13 +280,13 @@ export function WeatherDashboardWidget() {
                   <span>{weather.aqiCategory}</span>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-300">
-                  {weather.airQualitySummary || 'No air quality notes returned.'}
+                  {weather.airQualitySummary || t.weather.noAqiNotes}
                 </p>
               </div>
 
               {/* Catchment Readiness Advisory Card */}
               <div className="rounded-lg border border-slate-800 bg-[#091124] p-4 space-y-2">
-                <p className="text-xs font-medium text-slate-200">Catchment Readiness</p>
+                <p className="text-xs font-medium text-slate-200">{t.weather.catchmentReadiness}</p>
                 <p className="text-xs leading-relaxed text-slate-300">
                   {weather.harvestingGuidance}
                 </p>
@@ -290,7 +296,7 @@ export function WeatherDashboardWidget() {
             {/* Grounded Sources Attribution */}
             {weather.sources.length > 0 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-800/70 pt-3 text-[11px] text-slate-400">
-                <span className="font-medium text-slate-300">Sources:</span>
+                <span className="font-medium text-slate-300">{t.weather.sources}</span>
                 {weather.sources.map((src) => (
                   <a
                     key={src.uri}
