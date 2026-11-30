@@ -1,10 +1,8 @@
-import http from 'http';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
-import { WebSocket, WebSocketServer } from 'ws';
+import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import {
   ROOF_MATERIALS,
@@ -609,8 +607,123 @@ async function startServer() {
     }
   });
 
+  app.post('/api/estimate-roof-dimensions', async (req, res) => {
+    const { image, mimeType } = req.body || {};
+    if (!image) {
+      res.status(400).json({ error: 'Rooftop image data is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      return;
+    }
+
+    const prompt = [
+      'Analyze this rooftop image for rainwater harvesting sizing.',
+      'Estimate the approximate roof length in metres (estimated_length_m) and width in metres (estimated_width_m) assuming a typical residential or commercial scale visible in the photo. If exact scale is ambiguous, provide reasonable residential estimates (e.g. length 12m, width 9m).',
+      'Return ONLY a raw JSON object (no markdown fences) with these exact keys:',
+      '{',
+      '  "estimated_length_m": number,',
+      '  "estimated_width_m": number,',
+      '  "explanation": "short 1-sentence description of the estimated roof shape or scale"',
+      '}',
+    ].join('\n');
+
+    for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              inlineData: {
+                data: image,
+                mimeType: mimeType || 'image/jpeg',
+              },
+            },
+            prompt,
+          ],
+        });
+
+        const rawText = (response.text ?? '').trim();
+        const cleanedJson = rawText
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+
+        let parsed: Record<string, unknown> = {};
+        try {
+          parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+        } catch {
+          const match = cleanedJson.match(/\{[\s\S]*\}/);
+          if (match) {
+            parsed = JSON.parse(match[0]) as Record<string, unknown>;
+          }
+        }
+
+        if (parsed && typeof parsed.estimated_length_m === 'number' && typeof parsed.estimated_width_m === 'number') {
+          res.json({
+            estimated_length_m: Math.max(2, Math.min(200, Math.round(Number(parsed.estimated_length_m) * 10) / 10)),
+            estimated_width_m: Math.max(2, Math.min(200, Math.round(Number(parsed.estimated_width_m) * 10) / 10)),
+            explanation: String(parsed.explanation || 'Estimated from uploaded rooftop photo.'),
+          });
+          return;
+        }
+      } catch {
+        // Try next model
+      }
+    }
+
+    res.status(502).json({ error: 'Unable to estimate dimensions from this image. Please enter length and width manually.' });
+  });
+
   app.get('/api/materials', (_req, res) => {
     res.json({ materials: ROOF_MATERIALS });
+  });
+
+  // Voice Chat API endpoint using Gemini model
+  app.post('/api/voice-chat', async (req, res) => {
+    const prompt = String(req.body?.prompt || '').trim();
+    const language = String(req.body?.language || 'en').trim();
+    if (!prompt) {
+      res.status(400).json({ error: 'Prompt is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      return;
+    }
+
+    const systemInstruction = `You are Rainwise, a clear and practical rainwater harvesting advisor. Help users understand rooftop catchment sizing, surface runoff coefficients (metal 0.90, slate 0.85, clay tile 0.75, concrete 0.65, asphalt 0.60, green roof 0.40), first-flush diverters, cistern sizing, filtration, and recurring maintenance. Respond naturally in language code "${language}" (en for English, kn for Kannada, hi for Hindi). Keep answers concise, helpful, and conversational.`;
+
+    for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+          },
+        });
+        const reply = (response.text || '').trim();
+        if (reply) {
+          res.json({ reply });
+          return;
+        }
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : 'Gemini API error';
+        if (/429|quota|resource_exhausted/i.test(rawMsg)) {
+          res.status(429).json({ error: 'Gemini API rate limit or quota reached. Please retry shortly.' });
+          return;
+        }
+      }
+    }
+
+    res.status(502).json({ error: 'Unable to generate assistant response at the moment.' });
   });
 
   // Optional Flask proxy fallback for additional /api/* routes when configured
@@ -629,135 +742,6 @@ async function startServer() {
     });
   });
 
-  const server = http.createServer(app);
-  const liveWss = new WebSocketServer({ noServer: true });
-
-  server.on('upgrade', (request, socket, head) => {
-    try {
-      const parsedUrl = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
-      if (parsedUrl.pathname === '/api/live-voice') {
-        liveWss.handleUpgrade(request, socket, head, (ws) => {
-          liveWss.emit('connection', ws, request);
-        });
-      }
-    } catch {
-      // Ignore invalid upgrade URL
-    }
-  });
-
-  liveWss.on('connection', async (clientWs) => {
-    const ai = getGeminiClient();
-    if (!ai) {
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(JSON.stringify({ error: 'GEMINI_API_KEY is not configured on the server.' }));
-        clientWs.close();
-      }
-      return;
-    }
-
-    let closedByClient = false;
-    let session: Awaited<ReturnType<typeof ai.live.connect>> | null = null;
-
-    clientWs.on('close', () => {
-      closedByClient = true;
-      try {
-        session?.close();
-      } catch {
-        // Ignore cleanup error
-      }
-    });
-
-    try {
-      session = await ai.live.connect({
-        model: 'gemini-3.8-live',
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } },
-          },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          systemInstruction:
-            'You are Rainwise, a clear and practical rainwater harvesting advisor. Help users understand rooftop catchment sizing, surface runoff coefficients (metal 0.90, slate 0.85, clay tile 0.75, concrete 0.65, asphalt 0.60, green roof 0.40), first-flush diverters, cistern sizing, filtration, and recurring maintenance. Respond naturally in the user language (English, Kannada, or Hindi). Keep answers concise and conversational.',
-        },
-        callbacks: {
-          onopen: () => {
-            if (clientWs.readyState === WebSocket.OPEN) {
-              clientWs.send(JSON.stringify({ ready: true }));
-            }
-          },
-          onmessage: (message: LiveServerMessage) => {
-            if (clientWs.readyState !== WebSocket.OPEN) return;
-            const content = message.serverContent;
-            if (content?.inputTranscription?.text) {
-              clientWs.send(JSON.stringify({ inputTranscript: content.inputTranscription.text }));
-            }
-            if (content?.outputTranscription?.text) {
-              clientWs.send(JSON.stringify({ outputTranscript: content.outputTranscription.text }));
-            }
-            for (const part of content?.modelTurn?.parts ?? []) {
-              if (part.inlineData?.data) {
-                clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
-              }
-            }
-            if (content?.interrupted) {
-              clientWs.send(JSON.stringify({ interrupted: true }));
-            }
-            if (content?.turnComplete) {
-              clientWs.send(JSON.stringify({ turnComplete: true }));
-            }
-          },
-          onerror: (err: unknown) => {
-            const rawMsg =
-              err instanceof Error
-                ? err.message
-                : typeof err === 'object' && err !== null && 'message' in err
-                  ? String((err as { message: unknown }).message)
-                  : 'Gemini Live API encountered a session error.';
-            const msg = /429|quota|resource_exhausted/i.test(rawMsg)
-              ? 'Live voice quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.'
-              : rawMsg;
-            if (clientWs.readyState === WebSocket.OPEN) {
-              clientWs.send(JSON.stringify({ error: msg }));
-            }
-          },
-          onclose: () => {
-            if (!closedByClient && clientWs.readyState === WebSocket.OPEN) {
-              clientWs.close();
-            }
-          },
-        },
-      });
-
-      clientWs.on('message', (rawData) => {
-        if (!session) return;
-        try {
-          const parsed = JSON.parse(rawData.toString()) as { audio?: string; text?: string };
-          if (parsed.audio) {
-            session.sendRealtimeInput({
-              audio: { data: parsed.audio, mimeType: 'audio/pcm;rate=16000' },
-            });
-          } else if (parsed.text && parsed.text.trim()) {
-            session.sendRealtimeInput({
-              text: parsed.text.trim(),
-            });
-          }
-        } catch {
-          // Ignore invalid client frames
-        }
-      });
-    } catch (err) {
-      const rawMsg = err instanceof Error ? err.message : 'Unable to connect to Gemini Live API.';
-      const friendlyMsg = /429|quota|resource_exhausted/i.test(rawMsg)
-        ? 'Live voice quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.'
-        : rawMsg;
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(JSON.stringify({ error: friendlyMsg }));
-        clientWs.close();
-      }
-    }
-  });
-
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -772,7 +756,7 @@ async function startServer() {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`Rainwise server listening on http://0.0.0.0:${PORT}`);
   });
 }

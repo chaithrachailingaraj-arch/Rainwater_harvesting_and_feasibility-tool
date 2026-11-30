@@ -393,6 +393,9 @@ export const en: TranslationDict = {
     chartRoofSuffix: 'm² roof',
     chartYieldUnit: 'Kilolitres (kL) usable/yr',
     chartTooltipYield: 'Usable Yield',
+    estimateRoofImage: 'Upload Roof Photo for AI Dimension Estimate',
+    estimatingRoof: 'Analyzing rooftop image with AI...',
+    estimateSuccess: 'Roof dimensions estimated successfully from photo.',
   },
   dashboard: {
     kickerPrefix: 'Authenticated Workspace',

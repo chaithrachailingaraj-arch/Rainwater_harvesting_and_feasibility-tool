@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -104,6 +105,50 @@ export function CalculatorWorkspace({
   const [saveMessage, setSaveMessage] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [downloadedPdf, setDownloadedPdf] = useState(false);
+  const [uploadingRoofImg, setUploadingRoofImg] = useState(false);
+  const [roofImagePreview, setRoofImagePreview] = useState<string | null>(null);
+  const [roofEstimateNote, setRoofEstimateNote] = useState<string | null>(null);
+
+  const handleRoofImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingRoofImg(true);
+    setRoofEstimateNote(null);
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result || '');
+      const base64 = dataUrl.split(',')[1];
+      const mimeType = file.type || 'image/jpeg';
+      setRoofImagePreview(dataUrl);
+
+      try {
+        const resp = await fetch('/api/estimate-roof-dimensions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: base64, mimeType }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.error || 'Failed to estimate roof dimensions from image.');
+        }
+        if (typeof data.estimated_length_m === 'number' && typeof data.estimated_width_m === 'number') {
+          setRoofLength(data.estimated_length_m);
+          setRoofWidth(data.estimated_width_m);
+          setRoofEstimateNote(data.explanation || t.calculator.estimateSuccess);
+          await executeCalculation({
+            roofLength: data.estimated_length_m,
+            roofWidth: data.estimated_width_m,
+          });
+        }
+      } catch (err) {
+        setRoofEstimateNote(err instanceof Error ? err.message : 'Unable to estimate roof dimensions. Please enter manually.');
+      } finally {
+        setUploadingRoofImg(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const roofArea = useMemo(
     () => Math.round(Math.max(0, roofLength) * Math.max(0, roofWidth) * 100) / 100,
@@ -198,6 +243,8 @@ export function CalculatorWorkspace({
     period?: string;
     manual?: boolean;
     monthly?: number[];
+    roofLength?: number;
+    roofWidth?: number;
   }) => {
     setCalcLoading(true);
     setCalcError('');
@@ -212,8 +259,8 @@ export function CalculatorWorkspace({
         rainfall_source: overrides?.source ?? rainfallSource,
         rainfall_period: overrides?.period ?? rainfallPeriod,
         is_manual_rainfall: overrides?.manual ?? isManualRainfall,
-        roof_length_m: roofLength,
-        roof_width_m: roofWidth,
+        roof_length_m: overrides?.roofLength ?? roofLength,
+        roof_width_m: overrides?.roofWidth ?? roofWidth,
         roof_material: roofMaterial,
         system_loss_rate: systemLossPct / 100,
         household_demand_l_day: householdDemand,
@@ -511,6 +558,32 @@ export function CalculatorWorkspace({
 
           {/* Step 2: Roof & Demand Parameters */}
           <form onSubmit={handleCalculate} className="space-y-4">
+            {/* Optional Roof Photo AI Dimension Estimator */}
+            <div className="rounded-lg border border-slate-700/80 bg-[#080E20] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-200">
+                  {t.calculator.estimateRoofImage}
+                </span>
+                <label className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-500 cursor-pointer whitespace-nowrap">
+                  <Upload className="h-3.5 w-3.5" />
+                  {uploadingRoofImg ? t.calculator.estimatingRoof : 'Upload Roof Photo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleRoofImageUpload}
+                    disabled={uploadingRoofImg}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {roofEstimateNote && (
+                <p className="text-xs text-cyan-300 leading-relaxed">
+                  {roofEstimateNote}
+                </p>
+              )}
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.calculator.roofLengthLabel}</span>

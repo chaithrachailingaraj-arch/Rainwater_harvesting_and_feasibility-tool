@@ -392,6 +392,9 @@ export const kn: TranslationDict = {
     chartRoofSuffix: 'ಚ.ಮೀ ಛಾವಣಿ',
     chartYieldUnit: 'ಕಿಲೋಲೀಟರ್ (kL) / ವರ್ಷ',
     chartTooltipYield: 'ಬಳಕೆ ಇಳುವರಿ',
+    estimateRoofImage: 'AI ಮೂಲಕ ಅಳತೆ ತಿಳಿಯಲು ಛಾವಣಿ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ',
+    estimatingRoof: 'AI ಮೂಲಕ ಛಾವಣಿ ಚಿತ್ರ ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...',
+    estimateSuccess: 'ಫೋಟೋದಿಂದ ಛಾವಣಿ ಅಳತೆಯನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಅಂದಾಜು ಮಾಡಲಾಗಿದೆ.',
   },
   dashboard: {
     kickerPrefix: 'ದೃಢೀಕೃತ ಕಾರ್ಯಕ್ಷೇತ್ರ',

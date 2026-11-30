@@ -289,6 +289,9 @@ export interface TranslationDict {
     chartRoofSuffix: string;
     chartYieldUnit: string;
     chartTooltipYield: string;
+    estimateRoofImage: string;
+    estimatingRoof: string;
+    estimateSuccess: string;
   };
   dashboard: {
     kickerPrefix: string;

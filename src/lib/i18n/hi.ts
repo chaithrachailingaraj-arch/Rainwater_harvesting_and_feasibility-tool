@@ -391,6 +391,9 @@ export const hi: TranslationDict = {
     chartRoofSuffix: 'वर्ग मी छत',
     chartYieldUnit: 'किलोलीटर (kL) / वर्ष',
     chartTooltipYield: 'उपयोगी उपज',
+    estimateRoofImage: 'AI आयाम अनुमान के लिए छत की फोटो अपलोड करें',
+    estimatingRoof: 'AI द्वारा छत की तस्वीर का विश्लेषण हो रहा है...',
+    estimateSuccess: 'तस्वीर से छत के आयाम सफलतापूर्वक अनुमानित किए गए।',
   },
   dashboard: {
     kickerPrefix: 'प्रमाणीकृत कार्यक्षेत्र',
