@@ -24,7 +24,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { label: 'Overview', to: '/' },
     { label: 'Calculator', to: '/calculator' },
     { label: 'Dashboard', to: '/dashboard' },
-    { label: 'Methods', to: '/#methods' },
+    { label: 'Maintenance', to: '/maintenance' },
     { label: 'Profile', to: '/profile' },
   ];
 
@@ -145,11 +145,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link to="/calculator" className="hover:text-cyan-300 transition-colors whitespace-nowrap">
               Calculator
             </Link>
+            <Link to="/maintenance" className="hover:text-cyan-300 transition-colors whitespace-nowrap">
+              Maintenance Schedule
+            </Link>
             <Link to="/#methods" className="hover:text-cyan-300 transition-colors whitespace-nowrap">
               Harvesting Guide
             </Link>
             <Link to="/profile" className="hover:text-cyan-300 transition-colors whitespace-nowrap">
-              Profile &amp; Reminders
+              Profile
             </Link>
           </div>
         </div>

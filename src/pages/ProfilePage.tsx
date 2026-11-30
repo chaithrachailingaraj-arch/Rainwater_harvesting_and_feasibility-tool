@@ -1,37 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  Calendar,
-  CheckCircle2,
-  Circle,
-  ExternalLink,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from 'lucide-react';
+import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { MaintenanceSchedule } from '../components/MaintenanceSchedule';
 import { useAuth } from '../context/AuthContext';
 import {
-  createReminder,
   deleteCalculationRecord,
-  deleteReminderRecord,
   fetchCalculationHistory,
   fetchProfile,
-  fetchReminders,
-  toggleReminderComplete,
   updateProfile,
-  type MaintenanceReminderRecord,
   type SavedCalculationRecord,
   type UserProfileRecord,
 } from '../lib/apiClient';
 import { ROOF_MATERIALS, type RoofMaterialKey } from '../lib/rainwiseMath';
-
-const COMPONENT_LABELS: Record<MaintenanceReminderRecord['component_type'], string> = {
-  gutter: 'Gutters & Leaf Guards',
-  first_flush: 'First-Flush Diverter',
-  filter: 'Inlet / Cartridge Filter',
-  tank: 'Storage Cistern Tank',
-  pump: 'Booster / Submersible Pump',
-};
 
 export function ProfilePage() {
   const { user } = useAuth();
@@ -55,27 +35,9 @@ export function ProfilePage() {
   const [historyError, setHistoryError] = useState('');
   const [deletingCalcId, setDeletingCalcId] = useState<string | null>(null);
 
-  // Reminders state
-  const [reminders, setReminders] = useState<MaintenanceReminderRecord[]>([]);
-  const [remindersLoading, setRemindersLoading] = useState(true);
-  const [remindersError, setRemindersError] = useState('');
-  const [remTitle, setRemTitle] = useState('');
-  const [remComponent, setRemComponent] = useState<MaintenanceReminderRecord['component_type']>('filter');
-  const [remInterval, setRemInterval] = useState(90);
-  const [remDueDate, setRemDueDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    return d.toISOString().slice(0, 10);
-  });
-  const [remNotes, setRemNotes] = useState('');
-  const [remSubmitting, setRemSubmitting] = useState(false);
-  const [remFormError, setRemFormError] = useState('');
-
   const loadAllData = useCallback(async () => {
     setHistoryLoading(true);
-    setRemindersLoading(true);
     setHistoryError('');
-    setRemindersError('');
 
     try {
       const p = await fetchProfile();
@@ -98,15 +60,6 @@ export function ProfilePage() {
       setHistoryError(err instanceof Error ? err.message : 'Unable to load saved calculation history.');
     } finally {
       setHistoryLoading(false);
-    }
-
-    try {
-      const rems = await fetchReminders();
-      setReminders(rems);
-    } catch (err) {
-      setRemindersError(err instanceof Error ? err.message : 'Unable to load maintenance reminders.');
-    } finally {
-      setRemindersLoading(false);
     }
   }, []);
 
@@ -150,50 +103,6 @@ export function ProfilePage() {
       setHistoryError(err instanceof Error ? err.message : 'Failed to delete calculation.');
     } finally {
       setDeletingCalcId(null);
-    }
-  };
-
-  const handleCreateReminder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!remTitle.trim()) {
-      setRemFormError('Please enter a maintenance task title.');
-      return;
-    }
-    setRemSubmitting(true);
-    setRemFormError('');
-    try {
-      const created = await createReminder({
-        title: remTitle.trim(),
-        component_type: remComponent,
-        interval_days: Number(remInterval),
-        next_due_date: remDueDate,
-        notes: remNotes.trim(),
-      });
-      setReminders((prev) => [created, ...prev]);
-      setRemTitle('');
-      setRemNotes('');
-    } catch (err) {
-      setRemFormError(err instanceof Error ? err.message : 'Could not create reminder.');
-    } finally {
-      setRemSubmitting(false);
-    }
-  };
-
-  const handleToggleReminder = async (rem: MaintenanceReminderRecord) => {
-    try {
-      const updated = await toggleReminderComplete(rem.id, !rem.is_completed);
-      setReminders((prev) => prev.map((r) => (r.id === rem.id ? updated : r)));
-    } catch (err) {
-      setRemindersError(err instanceof Error ? err.message : 'Failed to update reminder.');
-    }
-  };
-
-  const handleDeleteReminder = async (id: string) => {
-    try {
-      await deleteReminderRecord(id);
-      setReminders((prev) => prev.filter((r) => r.id !== id));
-    } catch (err) {
-      setRemindersError(err instanceof Error ? err.message : 'Failed to delete reminder.');
     }
   };
 
@@ -493,163 +402,8 @@ export function ProfilePage() {
         )}
       </section>
 
-      {/* Maintenance Reminders Section */}
-      <section className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 space-y-6">
-        <div>
-          <h2 className="font-display text-xl font-semibold text-slate-100">
-            System Maintenance Reminders
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Schedule recurring inspection reminders for leaf screens, gutters, first-flush diverters, filters, and storage tanks.
-          </p>
-        </div>
-
-        <form onSubmit={handleCreateReminder} className="grid gap-3 rounded-lg border border-slate-800 bg-[#091124] p-4 sm:grid-cols-12 items-end">
-          <label className="block sm:col-span-4">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Task Title</span>
-            <input
-              type="text"
-              maxLength={160}
-              value={remTitle}
-              onChange={(e) => setRemTitle(e.target.value)}
-              placeholder="e.g., Clean inlet mesh filter"
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
-            />
-          </label>
-
-          <label className="block sm:col-span-3">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Component</span>
-            <select
-              value={remComponent}
-              onChange={(e) => setRemComponent(e.target.value as MaintenanceReminderRecord['component_type'])}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs text-slate-100 focus:border-cyan-400"
-            >
-              {(Object.keys(COMPONENT_LABELS) as Array<MaintenanceReminderRecord['component_type']>).map((key) => (
-                <option key={key} value={key}>
-                  {COMPONENT_LABELS[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block sm:col-span-2">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Due Date</span>
-            <input
-              type="date"
-              value={remDueDate}
-              onChange={(e) => setRemDueDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs font-mono-tabular text-slate-100 focus:border-cyan-400"
-            />
-          </label>
-
-          <label className="block sm:col-span-1">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Days</span>
-            <input
-              type="number"
-              min={1}
-              max={1825}
-              value={remInterval}
-              onChange={(e) => setRemInterval(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2 py-2 text-xs font-mono-tabular text-slate-100 focus:border-cyan-400"
-            />
-          </label>
-
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={remSubmitting}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 whitespace-nowrap disabled:opacity-60"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {remSubmitting ? 'Adding...' : 'Add Reminder'}
-            </button>
-          </div>
-
-          <label className="block sm:col-span-12">
-            <span className="sr-only">Notes (optional)</span>
-            <input
-              type="text"
-              maxLength={400}
-              value={remNotes}
-              onChange={(e) => setRemNotes(e.target.value)}
-              placeholder="Optional checklist notes (e.g., check mosquito mesh seal and flush sediment valve)"
-              className="w-full rounded-lg border border-slate-800 bg-[#070D1F] px-3 py-1.5 text-xs text-slate-300 placeholder:text-slate-500 focus:border-cyan-400"
-            />
-          </label>
-
-          {remFormError && (
-            <p className="sm:col-span-12 text-xs text-rose-300">{remFormError}</p>
-          )}
-        </form>
-
-        {remindersLoading ? (
-          <div className="h-20 rounded-lg bg-slate-800/60" />
-        ) : remindersError ? (
-          <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
-            <span>{remindersError}</span>
-            <button type="button" onClick={loadAllData} className="font-semibold underline">
-              Retry
-            </button>
-          </div>
-        ) : reminders.length === 0 ? (
-          <p className="text-xs text-slate-400">
-            No maintenance reminders scheduled yet. Add a task above for your gutters, filters, or cistern.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-800/80">
-            {reminders.map((rem) => (
-              <div
-                key={rem.id}
-                className="py-3.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-start gap-3">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleReminder(rem)}
-                    aria-label={rem.is_completed ? 'Mark reminder incomplete' : 'Mark reminder complete'}
-                    className="mt-0.5 text-cyan-400 hover:text-cyan-300"
-                  >
-                    {rem.is_completed ? (
-                      <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                    ) : (
-                      <Circle className="h-5 w-5 text-slate-500" />
-                    )}
-                  </button>
-                  <div>
-                    <p
-                      className={`text-sm font-medium ${
-                        rem.is_completed ? 'line-through text-slate-500' : 'text-slate-100'
-                      }`}
-                    >
-                      {rem.title}
-                    </p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
-                      <span>{COMPONENT_LABELS[rem.component_type]}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 font-mono-tabular">
-                        <Calendar className="h-3 w-3" />
-                        Due {rem.next_due_date}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>Every {rem.interval_days} days</span>
-                    </div>
-                    {rem.notes && <p className="mt-1 text-xs text-slate-400">{rem.notes}</p>}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleDeleteReminder(rem.id)}
-                  className="self-end sm:self-center inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#091124] px-2.5 py-1.5 text-xs text-slate-300 hover:border-rose-500/60 hover:text-rose-200"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Reusable Maintenance Schedule Component */}
+      <MaintenanceSchedule />
     </div>
   );
 }

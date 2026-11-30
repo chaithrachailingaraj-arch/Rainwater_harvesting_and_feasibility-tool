@@ -12,6 +12,7 @@ import {
 import { CalculatorPage } from './pages/CalculatorPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HomePage } from './pages/HomePage';
+import { MaintenancePage } from './pages/MaintenancePage';
 import { ProfilePage } from './pages/ProfilePage';
 
 function ScrollToHashOrTop() {
@@ -40,6 +41,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/calculator" element={<CalculatorPage />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
             <Route
               path="/dashboard"
               element={
