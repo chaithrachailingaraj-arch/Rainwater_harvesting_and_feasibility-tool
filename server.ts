@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import {
   ROOF_MATERIALS,
@@ -17,6 +18,19 @@ const __dirname = path.dirname(__filename);
 
 const FLASK_API_URL = (process.env.FLASK_API_URL || '').replace(/\/$/, '');
 const PORT = Number(process.env.PORT || 3000);
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
 
 async function proxyToFlask(req: express.Request, res: express.Response): Promise<boolean> {
   if (!FLASK_API_URL) return false;
@@ -63,6 +77,124 @@ async function verifySupabaseSession(authHeader?: string): Promise<{ id: string;
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '256kb' }));
+
+  app.get('/api/local-weather', async (req, res) => {
+    const location = String(req.query.location || '').trim();
+    if (location.length < 2 || location.length > 120) {
+      res.status(400).json({ error: 'Location query must be between 2 and 120 characters.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Live weather search grounding requires GEMINI_API_KEY to be configured on the server.',
+      });
+      return;
+    }
+
+    try {
+      const prompt = [
+        `Check the current real-time weather forecast (specifically rainfall / precipitation probability percentage today and current conditions) and current Air Quality Index (AQI and category) for: "${location}".`,
+        'Return ONLY a raw JSON object (no markdown fences) with these exact keys:',
+        '{',
+        '  "resolvedLocation": "City, Region/Country",',
+        '  "rainfallProbabilityPct": number (0-100, or null if unavailable),',
+        '  "precipitationSummary": "short 1-sentence summary of rain probability and current sky/weather",',
+        '  "temperatureSummary": "current temperature with unit, e.g. 14°C / 57°F",',
+        '  "aqiValue": number (US AQI integer, or null if unavailable),',
+        '  "aqiCategory": "Good | Moderate | Unhealthy for Sensitive Groups | Unhealthy | Very Unhealthy | Hazardous | Unknown",',
+        '  "airQualitySummary": "short 1-sentence note on current air quality and particulates",',
+        '  "harvestingGuidance": "short 1-sentence practical rainwater harvesting tip (e.g. first-flush readiness if AQI is elevated or rain is likely)"',
+        '}',
+      ].join('\n');
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are a meteorological and rainwater-harvesting data assistant. Always use Google Search to look up current real-time rainfall probability and AQI for the requested location. Never invent numbers; use null if an exact value cannot be verified.',
+          tools: [{ googleSearch: {} }],
+        },
+      });
+
+      const rawText = (response.text ?? '').trim();
+      const cleanedJson = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+      } catch {
+        const match = cleanedJson.match(/\{[\s\S]*\}/);
+        if (match) {
+          parsed = JSON.parse(match[0]) as Record<string, unknown>;
+        } else {
+          parsed = {
+            resolvedLocation: location,
+            rainfallProbabilityPct: null,
+            precipitationSummary: rawText || 'Live weather summary retrieved.',
+            temperatureSummary: '',
+            aqiValue: null,
+            aqiCategory: 'Unknown',
+            airQualitySummary: 'See grounded sources below for detailed local air quality readings.',
+            harvestingGuidance: 'Ensure leaf screens and first-flush diverters are clear ahead of rainfall.',
+          };
+        }
+      }
+
+      const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const sources = groundingChunks
+        .map((chunk) => chunk.web)
+        .filter((w): w is { uri?: string; title?: string } => Boolean(w?.uri))
+        .map((w) => ({
+          title: w.title || w.uri || 'Web Source',
+          uri: w.uri!,
+        }))
+        .filter((s, idx, arr) => arr.findIndex((other) => other.uri === s.uri) === idx)
+        .slice(0, 5);
+
+      res.json({
+        location: String(parsed.resolvedLocation || location),
+        rainfallProbabilityPct:
+          typeof parsed.rainfallProbabilityPct === 'number' ? parsed.rainfallProbabilityPct : null,
+        precipitationSummary: String(parsed.precipitationSummary || ''),
+        temperatureSummary: String(parsed.temperatureSummary || ''),
+        aqiValue: typeof parsed.aqiValue === 'number' ? parsed.aqiValue : null,
+        aqiCategory: String(parsed.aqiCategory || 'Unknown'),
+        airQualitySummary: String(parsed.airQualitySummary || ''),
+        harvestingGuidance: String(parsed.harvestingGuidance || ''),
+        sources,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      const rawMessage = err instanceof Error ? err.message : 'Unable to fetch grounded weather data.';
+      let friendlyMessage = rawMessage;
+      let statusCode = 502;
+      try {
+        const parsedErr = JSON.parse(rawMessage) as { error?: { code?: number; message?: string; status?: string } };
+        if (parsedErr?.error?.message) {
+          friendlyMessage = parsedErr.error.message;
+        }
+        if (parsedErr?.error?.code === 429 || parsedErr?.error?.status === 'RESOURCE_EXHAUSTED') {
+          statusCode = 429;
+          friendlyMessage =
+            'Live search grounding quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.';
+        }
+      } catch {
+        if (rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('"code":429')) {
+          statusCode = 429;
+          friendlyMessage =
+            'Live search grounding quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.';
+        }
+      }
+      res.status(statusCode).json({ error: friendlyMessage });
+    }
+  });
 
   // Optional proxy to standalone Python Flask server when FLASK_API_URL is set
   app.use('/api', async (req, res, next) => {

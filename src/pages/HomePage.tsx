@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { RainwiseScene } from '../components/three/RainwiseScene';
+import { WeatherDashboardWidget } from '../components/WeatherDashboardWidget';
 import { AwarenessGuide } from '../components/AwarenessGuide';
 import type { RoofMaterialKey } from '../lib/rainwiseMath';
 
@@ -74,6 +75,9 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Real-Time Local Rainfall Probability & Air Quality (Google Search Grounded) */}
+      <WeatherDashboardWidget />
 
       {/* Educational Harvesting Methods, Material Matrix & Maintenance Guide */}
       <AwarenessGuide />
