@@ -95,9 +95,9 @@ export function downloadCalculationPdf(result: CalculationResult): void {
       sub: '21-day dry buffer basis',
     },
     {
-      label: 'Cost & Est. Savings',
+      label: 'Tanker Equivalence & Cost',
       value: `$${result.indicative_cost.toLocaleString()}`,
-      sub: `~$${result.estimated_annual_savings.toLocaleString()}/yr savings`,
+      sub: `~${result.annual_tanker_loads_saved} tanker loads (${result.water_tanker_capacity_l.toLocaleString()}L)/yr`,
     },
   ];
 

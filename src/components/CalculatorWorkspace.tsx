@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Truck,
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -35,7 +36,6 @@ import { ResultsCharts } from './ResultsCharts';
 
 interface CalculatorWorkspaceProps {
   initialCalculation?: CalculationResult | null;
-  defaultTariffPerKl?: number;
   defaultHouseholdSize?: number;
   defaultLocation?: string;
   onSaved?: () => void;
@@ -46,7 +46,6 @@ const DEFAULT_MONTHLY_RAIN = [98, 76, 72, 54, 48, 32, 18, 22, 41, 78, 114, 121];
 
 export function CalculatorWorkspace({
   initialCalculation = null,
-  defaultTariffPerKl = 2.5,
   defaultHouseholdSize = 3,
   defaultLocation = '',
   onSaved,
@@ -87,13 +86,12 @@ export function CalculatorWorkspace({
   const [roofMaterial, setRoofMaterial] = useState<RoofMaterialKey>(
     (initialCalculation?.roof_material as RoofMaterialKey) || 'metal_sheet',
   );
-  const [systemLossPct, setSystemLossPct] = useState<number>(
-    Math.round((initialCalculation?.system_loss_rate ?? 0.15) * 100),
+  const [waterTankerCapacity, setWaterTankerCapacity] = useState<number>(
+    initialCalculation?.water_tanker_capacity_l ?? 5000,
   );
   const [householdDemand, setHouseholdDemand] = useState<number>(
     initialCalculation?.household_demand_l_day ?? defaultHouseholdSize * 110,
   );
-  const [waterTariff, setWaterTariff] = useState<number>(defaultTariffPerKl);
 
   // Result & Action States
   const [result, setResult] = useState<CalculationResult | null>(initialCalculation);
@@ -168,7 +166,7 @@ export function CalculatorWorkspace({
       setRoofLength(initialCalculation.roof_length_m);
       setRoofWidth(initialCalculation.roof_width_m);
       setRoofMaterial(initialCalculation.roof_material);
-      setSystemLossPct(Math.round(initialCalculation.system_loss_rate * 100));
+      setWaterTankerCapacity(initialCalculation.water_tanker_capacity_l ?? 5000);
       setHouseholdDemand(initialCalculation.household_demand_l_day);
       setRainfallSource(initialCalculation.rainfall_source);
       setRainfallPeriod(initialCalculation.rainfall_period);
@@ -262,9 +260,8 @@ export function CalculatorWorkspace({
         roof_length_m: overrides?.roofLength ?? roofLength,
         roof_width_m: overrides?.roofWidth ?? roofWidth,
         roof_material: roofMaterial,
-        system_loss_rate: systemLossPct / 100,
+        water_tanker_capacity_l: waterTankerCapacity,
         household_demand_l_day: householdDemand,
-        water_tariff_per_kl: waterTariff,
         monthly_rainfall_mm: overrides?.monthly ?? monthlyRainfall,
       };
 
@@ -321,9 +318,9 @@ export function CalculatorWorkspace({
       `${result.annual_rainfall_mm} mm (${result.rainfall_period}; ${result.rainfall_source})`,
       `${result.roof_area_m2} m² (${matLabel}, ${result.runoff_coefficient})`,
       `${t.calculator.kpiGross}: ${Math.round(result.gross_collection_l).toLocaleString()} L/yr`,
-      `${t.calculator.kpiUsable} (${Math.round((1 - result.system_loss_rate) * 100)}%): ${Math.round(result.usable_collection_l).toLocaleString()} L/yr (~${Math.round(result.avg_daily_collection_l).toLocaleString()} ${t.calculator.kpiDailySuffix})`,
+      `${t.calculator.kpiUsable}: ${Math.round(result.usable_collection_l).toLocaleString()} L/yr (~${Math.round(result.avg_daily_collection_l).toLocaleString()} ${t.calculator.kpiDailySuffix})`,
       `${t.calculator.kpiTank}: ${result.recommended_tank_l.toLocaleString()} L`,
-      `${t.calculator.kpiCost}: $${result.indicative_cost.toLocaleString()} · ${t.calculator.kpiSavingsPrefix} $${result.estimated_annual_savings.toLocaleString()}/yr`,
+      `Tanker Equivalence: ~${result.annual_tanker_loads_saved} tanker loads (${result.water_tanker_capacity_l.toLocaleString()}L each)/yr`,
     ].join('\n');
     try {
       await navigator.clipboard.writeText(summary);
@@ -651,35 +648,22 @@ export function CalculatorWorkspace({
               </label>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-1">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                  {t.calculator.lossLabel}
+                <span className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <Truck className="h-3.5 w-3.5 text-cyan-300" />
+                  Water Tanker Capacity for Equivalence
                 </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  step="1"
-                  value={systemLossPct}
-                  onChange={(e) => setSystemLossPct(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm font-mono-tabular text-slate-100 focus:border-cyan-400"
-                />
-              </label>
-
-              <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                  {t.calculator.tariffLabel}
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.25"
-                  value={waterTariff}
-                  onChange={(e) => setWaterTariff(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm font-mono-tabular text-slate-100 focus:border-cyan-400"
-                />
+                <select
+                  value={waterTankerCapacity}
+                  onChange={(e) => setWaterTankerCapacity(Number(e.target.value))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm text-slate-100 focus:border-cyan-400"
+                >
+                  <option value={2000}>2,000 Litres (Mini Tanker)</option>
+                  <option value={5000}>5,000 Litres (Standard Water Tanker)</option>
+                  <option value={10000}>10,000 Litres (Large Tanker)</option>
+                  <option value={15000}>15,000 Litres (Heavy Commercial Tanker)</option>
+                </select>
               </label>
             </div>
 
@@ -849,13 +833,12 @@ export function CalculatorWorkspace({
             </div>
 
             <div className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-4">
-              <p className="text-xs text-slate-400 print-muted">{t.calculator.kpiCost}</p>
+              <p className="text-xs text-slate-400 print-muted">Water Tanker Equivalence</p>
               <p className="mt-1 font-mono-tabular text-2xl font-bold text-slate-50 print:text-slate-900">
-                ${result.indicative_cost.toLocaleString()}
+                ~{result.annual_tanker_loads_saved} loads/yr
               </p>
-              <p className="mt-1 text-xs text-emerald-300 print-muted">
-                {t.calculator.kpiSavingsPrefix} ${result.estimated_annual_savings.toLocaleString()}/yr
-                {result.estimated_payback_years ? ` (~${result.estimated_payback_years} ${t.calculator.kpiPaybackSuffix})` : ''}
+              <p className="mt-1 text-xs text-cyan-300 print-muted">
+                Based on {result.water_tanker_capacity_l.toLocaleString()}L tanker capacity (${result.indicative_cost.toLocaleString()} est. cost)
               </p>
             </div>
           </div>
@@ -866,10 +849,14 @@ export function CalculatorWorkspace({
           {/* Guidance & Transparent Assumptions */}
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="print-surface rounded-xl border border-slate-800 bg-[#0E1730] p-5 space-y-2.5">
-              <h3 className="font-display text-base font-semibold text-slate-100">
-                {t.calculator.methodCardTitle}
+              <h3 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
+                <Truck className="h-4 w-4 text-cyan-300" />
+                Optimal Tank & Tanker Capacity Suggestion
               </h3>
-              <p className="text-sm leading-relaxed text-slate-300 print-muted">
+              <p className="text-sm leading-relaxed text-cyan-200 font-medium print-muted">
+                {result.tanker_suggestion_text}
+              </p>
+              <p className="text-xs text-slate-300 print-muted">
                 {result.harvesting_method}
               </p>
               <p className="text-xs text-slate-400 print-muted">

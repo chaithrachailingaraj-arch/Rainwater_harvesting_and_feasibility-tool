@@ -28,7 +28,6 @@ export function CalculatorPage() {
         roof_length_m: Number(snapshotRecord.roof_length_m),
         roof_width_m: Number(snapshotRecord.roof_width_m),
         roof_material: snapshotRecord.roof_material as RoofMaterialKey,
-        system_loss_rate: Number(snapshotRecord.system_loss_rate),
         household_demand_l_day: Number(snapshotRecord.household_demand_l_day),
         monthly_rainfall_mm: Array.isArray(snapshotRecord.monthly_rainfall_mm)
           ? snapshotRecord.monthly_rainfall_mm.map(Number)
@@ -97,7 +96,6 @@ export function CalculatorPage() {
       ) : (
         <CalculatorWorkspace
           initialCalculation={initialCalc}
-          defaultTariffPerKl={profile?.water_tariff_per_kl ?? 2.5}
           defaultHouseholdSize={profile?.household_size ?? 3}
           defaultLocation={profile?.location_name || ''}
           allowSave={true}

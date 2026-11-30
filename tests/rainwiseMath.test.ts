@@ -10,7 +10,6 @@ test('calculates gross and usable collection accurately', () => {
     roof_material: 'metal_sheet',
     annual_rainfall_mm: 1000,
     household_demand_l_day: 300,
-    water_tariff_per_kl: 3.0,
   });
 
   assert.equal(result.roof_area_m2, 120);

@@ -406,7 +406,7 @@ export async function saveCalculationToSupabase(
     recommended_tank_l: calc.recommended_tank_l,
     harvesting_method: calc.harvesting_method,
     indicative_cost: calc.indicative_cost,
-    estimated_annual_savings: calc.estimated_annual_savings,
+    estimated_annual_savings: calc.annual_tanker_loads_saved,
     assumptions: calc.assumptions,
   };
 

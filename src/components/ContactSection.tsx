@@ -3,7 +3,7 @@ import { CheckCircle2, Mail, Phone, Send, User } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
 const CONTACT_NAME = 'Chaithra';
-const CONTACT_EMAIL = 'chaithrachai@gmail.com';
+const CONTACT_EMAIL = 'lingarajuchai@gmail.com';
 const CONTACT_PHONE = '987654321';
 
 export function ContactSection() {

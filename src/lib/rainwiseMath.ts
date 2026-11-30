@@ -82,7 +82,10 @@ export const STANDARD_TANK_SIZES_L = [
   1000, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 50000,
 ] as const;
 
+export const STANDARD_TANKER_SIZES_L = [2000, 5000, 10000, 12000, 15000] as const;
+
 export const DEFAULT_SYSTEM_LOSS_RATE = 0.15;
+export const DEFAULT_TANKER_CAPACITY_L = 5000;
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -101,9 +104,8 @@ export interface CalculationInput {
   roof_length_m: number;
   roof_width_m: number;
   roof_material: RoofMaterialKey;
-  system_loss_rate?: number;
+  water_tanker_capacity_l?: number;
   household_demand_l_day: number;
-  water_tariff_per_kl?: number;
   monthly_rainfall_mm?: number[];
   annual_rainfall_mm?: number;
 }
@@ -149,10 +151,11 @@ export interface CalculationResult {
   avg_daily_collection_l: number;
   demand_coverage_pct: number;
   recommended_tank_l: number;
+  water_tanker_capacity_l: number;
+  annual_tanker_loads_saved: number;
+  tanker_suggestion_text: string;
   harvesting_method: string;
   indicative_cost: number;
-  estimated_annual_savings: number;
-  estimated_payback_years: number | null;
   monthly_breakdown: MonthlyBreakdownPoint[];
   material_comparison: MaterialComparisonRow[];
   assumptions: {
@@ -161,6 +164,7 @@ export interface CalculationResult {
     tank_sizing_basis: string;
     cost_disclaimer: string;
     water_quality_note: string;
+    tanker_suggestion: string;
   };
 }
 
@@ -190,25 +194,19 @@ export function validateAndCalculate(input: CalculationInput): CalculationResult
   const matSpec = ROOF_MATERIALS[roofMaterial];
   const runoffCoeff = matSpec.runoff_coefficient;
 
-  const systemLossRate =
-    input.system_loss_rate !== undefined && Number.isFinite(input.system_loss_rate)
-      ? Number(input.system_loss_rate)
-      : DEFAULT_SYSTEM_LOSS_RATE;
-  if (systemLossRate < 0 || systemLossRate > 0.5) {
-    throw new ValidationError('System loss rate must be between 0% and 50%.');
-  }
+  const systemLossRate = DEFAULT_SYSTEM_LOSS_RATE;
 
   const householdDemand = Number(input.household_demand_l_day);
   if (!Number.isFinite(householdDemand) || householdDemand < 10 || householdDemand > 100000) {
     throw new ValidationError('Household water demand must be between 10 and 100,000 L/day.');
   }
 
-  const waterTariff =
-    input.water_tariff_per_kl !== undefined && Number.isFinite(input.water_tariff_per_kl)
-      ? Number(input.water_tariff_per_kl)
-      : 2.5;
-  if (waterTariff < 0 || waterTariff > 100) {
-    throw new ValidationError('Water tariff must be between 0 and 100 per kL.');
+  const tankerCapacity =
+    input.water_tanker_capacity_l !== undefined && Number.isFinite(input.water_tanker_capacity_l)
+      ? Number(input.water_tanker_capacity_l)
+      : DEFAULT_TANKER_CAPACITY_L;
+  if (tankerCapacity < 500 || tankerCapacity > 100000) {
+    throw new ValidationError('Water tanker capacity must be between 500 and 100,000 Litres.');
   }
 
   let monthlyRainfall: number[] = [];
@@ -263,6 +261,17 @@ export function validateAndCalculate(input: CalculationInput): CalculationResult
   const recommendedTank =
     STANDARD_TANK_SIZES_L.find((s) => s >= rawTankTarget) ?? STANDARD_TANK_SIZES_L[STANDARD_TANK_SIZES_L.length - 1];
 
+  const annualTankerLoadsSaved = round2(usableCollection / tankerCapacity);
+
+  let tankerSuggestionText = '';
+  if (annualRainfall < 400) {
+    tankerSuggestionText = `Low-Rainfall Climate Suggestion: With annual rainfall at ${annualRainfall} mm, a compact ${recommendedTank.toLocaleString()}L cistern paired with surface recharge matches your catchment yield, saving approximately ${annualTankerLoadsSaved} tanker loads (${tankerCapacity.toLocaleString()}L each) of water annually.`;
+  } else if (annualRainfall <= 1200) {
+    tankerSuggestionText = `Optimal Occupying Storage Suggestion: Based on your ${annualRainfall} mm annual rainfall and catchment footprint, a ${recommendedTank.toLocaleString()}L storage cistern is the optimal occupying capacity—saving the equivalent of ~${annualTankerLoadsSaved} water tanker loads (${tankerCapacity.toLocaleString()}L each) every year.`;
+  } else {
+    tankerSuggestionText = `High-Yield Monsoon Suggestion: Heavy annual precipitation (${annualRainfall} mm) favors a robust ${recommendedTank.toLocaleString()}L storage array with an overflow recharge well, yielding ~${annualTankerLoadsSaved} water tanker loads (${tankerCapacity.toLocaleString()}L each) of annual usable water.`;
+  }
+
   let harvestingMethod = '';
   if (annualRainfall < 350) {
     harvestingMethod =
@@ -280,12 +289,6 @@ export function validateAndCalculate(input: CalculationInput): CalculationResult
   const tankCost = round2(recommendedTank * 0.24);
   const plumbingInstallCost = recommendedTank <= 5000 ? 420 : 950;
   const indicativeCost = round2(gutterCost + filtrationCost + tankCost + plumbingInstallCost);
-
-  const usableKl = usableCollection / 1000;
-  const demandKl = annualDemand / 1000;
-  const estimatedAnnualSavings = round2(Math.min(usableKl, demandKl) * waterTariff);
-  const estimatedPaybackYears =
-    estimatedAnnualSavings > 0 ? Math.round((indicativeCost / estimatedAnnualSavings) * 10) / 10 : null;
 
   const materialComparison: MaterialComparisonRow[] = (
     Object.entries(ROOF_MATERIALS) as Array<[RoofMaterialKey, RoofMaterialSpec]>
@@ -326,18 +329,20 @@ export function validateAndCalculate(input: CalculationInput): CalculationResult
     avg_daily_collection_l: avgDailyCollection,
     demand_coverage_pct: demandCoveragePct,
     recommended_tank_l: recommendedTank,
+    water_tanker_capacity_l: tankerCapacity,
+    annual_tanker_loads_saved: annualTankerLoadsSaved,
+    tanker_suggestion_text: tankerSuggestionText,
     harvesting_method: harvestingMethod,
     indicative_cost: indicativeCost,
-    estimated_annual_savings: estimatedAnnualSavings,
-    estimated_payback_years: estimatedPaybackYears,
     monthly_breakdown: monthlyBreakdown,
     material_comparison: materialComparison,
     assumptions: {
       formula: 'Gross Collection (L) = Roof Area (m²) × Rainfall (mm) × Runoff Coefficient',
-      system_loss_explanation: `${Math.round(systemLossRate * 100)}% system loss deducted for first-flush roof washing, gutter splash/overflow during heavy storms, and pre-filter screen losses.`,
+      system_loss_explanation: '15% system loss deducted for first-flush roof washing, gutter splash/overflow, and pre-filter screen losses.',
       tank_sizing_basis: 'Sized for up to a 21-day household demand reserve capped at 35% of annual usable yield.',
-      cost_disclaimer: 'Indicative equipment & installation estimate in USD; local labor, plumbing, and tank materials vary.',
+      cost_disclaimer: 'Indicative equipment & installation estimate in USD; local labor and plumbing materials vary.',
       water_quality_note: matSpec.water_quality_note,
+      tanker_suggestion: tankerSuggestionText,
     },
   };
 }

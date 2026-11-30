@@ -534,9 +534,8 @@ async function startServer() {
         roof_length_m: Number(payload.roof_length_m),
         roof_width_m: Number(payload.roof_width_m),
         roof_material: payload.roof_material as RoofMaterialKey,
-        system_loss_rate: payload.system_loss_rate !== undefined ? Number(payload.system_loss_rate) : undefined,
+        water_tanker_capacity_l: payload.water_tanker_capacity_l !== undefined ? Number(payload.water_tanker_capacity_l) : undefined,
         household_demand_l_day: Number(payload.household_demand_l_day),
-        water_tariff_per_kl: payload.water_tariff_per_kl !== undefined ? Number(payload.water_tariff_per_kl) : undefined,
         monthly_rainfall_mm: Array.isArray(payload.monthly_rainfall_mm)
           ? payload.monthly_rainfall_mm.map(Number)
           : undefined,
@@ -588,7 +587,7 @@ async function startServer() {
           recommended_tank_l: calculation.recommended_tank_l,
           harvesting_method: calculation.harvesting_method,
           indicative_cost: calculation.indicative_cost,
-          estimated_annual_savings: calculation.estimated_annual_savings,
+          estimated_annual_savings: calculation.annual_tanker_loads_saved,
           assumptions: calculation.assumptions,
         }),
       });
