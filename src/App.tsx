@@ -9,6 +9,7 @@ import {
   RegisterPage,
   ResetPasswordPage,
 } from './pages/AuthPages';
+import { AboutPage } from './pages/AboutPage';
 import { CalculatorPage } from './pages/CalculatorPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HomePage } from './pages/HomePage';
@@ -40,6 +41,7 @@ export default function App() {
         <Layout>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/about" element={<AboutPage />} />
             <Route path="/calculator" element={<CalculatorPage />} />
             <Route path="/maintenance" element={<MaintenancePage />} />
             <Route

@@ -85,16 +85,28 @@ def create_app() -> Flask:
         except (TypeError, ValueError):
             return jsonify({"error": "Valid numeric 'lat' and 'lon' query parameters are required."}), 400
 
+        period = request.args.get("period", "").strip()
         raw_year = request.args.get("year")
+        raw_start = request.args.get("start_year")
+        raw_end = request.args.get("end_year")
+
         year = None
-        if raw_year:
-            try:
+        start_year = None
+        end_year = None
+        try:
+            if period == "1990-2025":
+                start_year = int(raw_start) if raw_start else 1990
+                end_year = int(raw_end) if raw_end else 2025
+            elif raw_start or raw_end:
+                start_year = int(raw_start) if raw_start else 1990
+                end_year = int(raw_end) if raw_end else 2025
+            elif raw_year:
                 year = int(raw_year)
-            except ValueError:
-                return jsonify({"error": "Parameter 'year' must be an integer."}), 400
+        except ValueError:
+            return jsonify({"error": "Year parameters must be integers."}), 400
 
         try:
-            rainfall = fetch_historical_rainfall(lat, lon, year=year)
+            rainfall = fetch_historical_rainfall(lat, lon, year=year, start_year=start_year, end_year=end_year)
             return jsonify(rainfall)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400

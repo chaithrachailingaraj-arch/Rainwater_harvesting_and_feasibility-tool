@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   Edit3,
+  FileText,
   MapPin,
   Printer,
   RefreshCw,
@@ -18,7 +19,9 @@ import {
   saveCalculationToSupabase,
   searchLocations,
   type GeocodedPlace,
+  type RainfallPeriodSelection,
 } from '../lib/apiClient';
+import { downloadCalculationPdf } from '../lib/pdfReport';
 import {
   MONTH_NAMES,
   ROOF_MATERIALS,
@@ -56,7 +59,7 @@ export function CalculatorWorkspace({
   );
   const [matchedPlaces, setMatchedPlaces] = useState<GeocodedPlace[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<GeocodedPlace | null>(null);
-  const [historicalYear, setHistoricalYear] = useState<number>(lastCompletedYear);
+  const [historicalPeriod, setHistoricalPeriod] = useState<RainfallPeriodSelection>('1990-2025');
   const [lookupState, setLookupState] = useState<'idle' | 'searching' | 'fetching_rain' | 'ready' | 'error'>('idle');
   const [lookupError, setLookupError] = useState<string>('');
 
@@ -98,6 +101,7 @@ export function CalculatorWorkspace({
   const [saveFeedback, setSaveFeedback] = useState<'idle' | 'saved' | 'error'>('idle');
   const [saveMessage, setSaveMessage] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [downloadedPdf, setDownloadedPdf] = useState(false);
 
   const roofArea = useMemo(
     () => Math.round(Math.max(0, roofLength) * Math.max(0, roofWidth) * 100) / 100,
@@ -148,8 +152,8 @@ export function CalculatorWorkspace({
     }
   };
 
-  const handleConfirmPlace = async (place: GeocodedPlace, yearOverride?: number) => {
-    const targetYear = yearOverride ?? historicalYear;
+  const handleConfirmPlace = async (place: GeocodedPlace, periodOverride?: RainfallPeriodSelection) => {
+    const targetPeriod = periodOverride ?? historicalPeriod;
     setSelectedPlace(place);
     setLocationQuery(place.display_name);
     setMatchedPlaces([]);
@@ -157,7 +161,7 @@ export function CalculatorWorkspace({
     setLookupState('fetching_rain');
 
     try {
-      const rainData = await lookupHistoricalRainfall(place.latitude, place.longitude, targetYear);
+      const rainData = await lookupHistoricalRainfall(place.latitude, place.longitude, targetPeriod);
       setMonthlyRainfall(rainData.monthly_rainfall_mm);
       setRainfallSource(rainData.source);
       setRainfallPeriod(rainData.period_label);
@@ -292,6 +296,13 @@ export function CalculatorWorkspace({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPdf = () => {
+    if (!result) return;
+    downloadCalculationPdf(result);
+    setDownloadedPdf(true);
+    setTimeout(() => setDownloadedPdf(false), 2500);
+  };
+
   const tankFillRatio = useMemo(() => {
     if (!result || result.recommended_tank_l <= 0) return 0.5;
     const avgMonthUsable = result.usable_collection_l / 12;
@@ -350,20 +361,22 @@ export function CalculatorWorkspace({
                   />
                 </div>
               </div>
-              <div className="w-24">
+              <div className="w-36 sm:w-40">
                 <label htmlFor="rw-year-select" className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Year
+                  Historical Period
                 </label>
                 <select
                   id="rw-year-select"
-                  value={historicalYear}
+                  value={String(historicalPeriod)}
                   onChange={(e) => {
-                    const yr = Number(e.target.value);
-                    setHistoricalYear(yr);
-                    if (selectedPlace) handleConfirmPlace(selectedPlace, yr);
+                    const val = e.target.value;
+                    const nextPeriod: RainfallPeriodSelection = val === '1990-2025' ? '1990-2025' : Number(val);
+                    setHistoricalPeriod(nextPeriod);
+                    if (selectedPlace) handleConfirmPlace(selectedPlace, nextPeriod);
                   }}
                   className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2.5 text-sm font-mono-tabular text-slate-100 focus:border-cyan-400"
                 >
+                  <option value="1990-2025">1990–2025 Avg</option>
                   {[0, 1, 2, 3, 4].map((offset) => {
                     const yr = lastCompletedYear - offset;
                     return (
@@ -388,7 +401,11 @@ export function CalculatorWorkspace({
             {matchedPlaces.length > 0 && (
               <div className="rounded-lg border border-violet-500/40 bg-[#091124] p-2.5 space-y-1.5">
                 <p className="px-1.5 text-xs font-medium text-violet-200">
-                  Confirm matched location to fetch {historicalYear} historical rainfall:
+                  Confirm matched location to fetch{' '}
+                  {historicalPeriod === '1990-2025'
+                    ? '1990–2025 historical average'
+                    : `${historicalPeriod} historical`}{' '}
+                  rainfall:
                 </p>
                 <div className="divide-y divide-slate-800/80">
                   {matchedPlaces.map((place) => (
@@ -411,7 +428,13 @@ export function CalculatorWorkspace({
             {lookupState === 'fetching_rain' && (
               <div className="flex items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-950/30 px-3 py-2 text-xs text-cyan-200">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                <span>Retrieving observed historical rainfall archive ({historicalYear})...</span>
+                <span>
+                  Retrieving{' '}
+                  {historicalPeriod === '1990-2025'
+                    ? '1990–2025 36-year average'
+                    : `observed ${historicalPeriod}`}{' '}
+                  historical rainfall archive...
+                </span>
               </div>
             )}
 
@@ -696,11 +719,20 @@ export function CalculatorWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handleDownloadPdf}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-500 whitespace-nowrap"
               >
+                {downloadedPdf ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <FileText className="h-3.5 w-3.5" />}
+                {downloadedPdf ? 'PDF Downloaded' : 'Download PDF Report'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                title="Open browser print dialog"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E1730] px-3 py-2 text-xs font-medium text-slate-300 hover:border-cyan-400/50 whitespace-nowrap"
+              >
                 <Printer className="h-3.5 w-3.5" />
-                Print / PDF Report
+                Print
               </button>
             </div>
           </div>

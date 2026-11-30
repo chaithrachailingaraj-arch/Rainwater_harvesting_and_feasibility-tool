@@ -24,6 +24,7 @@ interface LocalWeatherData {
   aqiCategory: string;
   airQualitySummary: string;
   harvestingGuidance: string;
+  providerLabel?: string;
   sources: GroundedSource[];
   fetchedAt: string;
 }
@@ -209,6 +210,12 @@ export function WeatherDashboardWidget() {
                 )}
                 <span aria-hidden="true">·</span>
                 <span>Updated {new Date(weather.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                {weather.providerLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-400">{weather.providerLabel}</span>
+                  </>
+                )}
               </div>
               <button
                 type="button"
@@ -283,7 +290,7 @@ export function WeatherDashboardWidget() {
             {/* Grounded Sources Attribution */}
             {weather.sources.length > 0 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-800/70 pt-3 text-[11px] text-slate-400">
-                <span className="font-medium text-slate-300">Grounded Sources:</span>
+                <span className="font-medium text-slate-300">Sources:</span>
                 {weather.sources.map((src) => (
                   <a
                     key={src.uri}

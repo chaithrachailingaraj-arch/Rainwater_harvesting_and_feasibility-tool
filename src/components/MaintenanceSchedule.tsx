@@ -17,6 +17,7 @@ import {
   createReminder,
   deleteReminderRecord,
   fetchReminders,
+  rescheduleReminderRecord,
   toggleReminderComplete,
   type MaintenanceReminderRecord,
 } from '../lib/apiClient';
@@ -429,30 +430,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
 
     if (useRemoteSync && supabase) {
       try {
-        const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(/\/$/, '');
-        if (apiBase) {
-          const { data } = await supabase.auth.getSession();
-          const token = data.session?.access_token;
-          const resp = await fetch(`${apiBase}/api/reminders/${encodeURIComponent(task.id)}`, {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ next_due_date: nextDate, is_completed: false }),
-          });
-          if (!resp.ok) throw new Error('Failed to reschedule recurring task.');
-        } else {
-          const { error: sbErr } = await supabase
-            .from('maintenance_reminders')
-            .update({
-              next_due_date: nextDate,
-              is_completed: false,
-              completed_at: nowIso,
-            })
-            .eq('id', task.id);
-          if (sbErr) throw new Error(sbErr.message);
-        }
+        await rescheduleReminderRecord(task.id, nextDate);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to log completion.');
         return;
@@ -643,8 +621,8 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
           ))}
         </div>
 
-        <form onSubmit={handleAddSubmit} className="grid gap-3 sm:grid-cols-12 items-end">
-          <label className="block sm:col-span-4">
+        <form onSubmit={handleAddSubmit} className="grid gap-3 md:grid-cols-12 items-end">
+          <label className="block md:col-span-4">
             <span className="block text-xs font-medium text-slate-300 mb-1">Task Name</span>
             <input
               type="text"
@@ -656,7 +634,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
             />
           </label>
 
-          <label className="block sm:col-span-3">
+          <label className="block md:col-span-3">
             <span className="block text-xs font-medium text-slate-300 mb-1">System Component</span>
             <select
               value={componentType}
@@ -671,7 +649,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
             </select>
           </label>
 
-          <label className="block sm:col-span-2">
+          <label className="block md:col-span-3">
             <span className="block text-xs font-medium text-slate-300 mb-1">Next Due Date</span>
             <input
               type="date"
@@ -681,19 +659,31 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
             />
           </label>
 
-          <label className="block sm:col-span-1">
-            <span className="block text-xs font-medium text-slate-300 mb-1">Every (d)</span>
+          <label className="block md:col-span-2">
+            <span className="block text-xs font-medium text-slate-300 mb-1">Every (days)</span>
             <input
               type="number"
               min={1}
               max={1825}
               value={intervalDays}
               onChange={(e) => setIntervalDays(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2 py-2 text-xs font-mono-tabular text-slate-100 focus:border-cyan-400"
+              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs font-mono-tabular text-slate-100 focus:border-cyan-400"
             />
           </label>
 
-          <div className="sm:col-span-2">
+          <label className="block md:col-span-10">
+            <span className="sr-only">Task Notes (optional)</span>
+            <input
+              type="text"
+              maxLength={400}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional checklist notes (e.g., check downspout mesh & flush sediment valve)"
+              className="w-full rounded-lg border border-slate-800 bg-[#070D1F] px-3 py-2 text-xs text-slate-300 placeholder:text-slate-500 focus:border-cyan-400"
+            />
+          </label>
+
+          <div className="md:col-span-2">
             <button
               type="submit"
               disabled={submitting}
@@ -703,18 +693,6 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
               {submitting ? 'Adding...' : 'Add Task'}
             </button>
           </div>
-
-          <label className="block sm:col-span-12">
-            <span className="sr-only">Task Notes (optional)</span>
-            <input
-              type="text"
-              maxLength={400}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional checklist notes (e.g., check downspout mesh & flush sediment valve)"
-              className="w-full rounded-lg border border-slate-800 bg-[#070D1F] px-3 py-1.5 text-xs text-slate-300 placeholder:text-slate-500 focus:border-cyan-400"
-            />
-          </label>
 
           {formError && <p className="sm:col-span-12 text-xs text-rose-300">{formError}</p>}
         </form>

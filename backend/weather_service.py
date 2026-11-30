@@ -60,18 +60,36 @@ def geocode_location(query: str, count: int = 5) -> List[Dict[str, Any]]:
     return formatted
 
 
-def fetch_historical_rainfall(lat: float, lon: float, year: Optional[int] = None) -> Dict[str, Any]:
+def fetch_historical_rainfall(
+    lat: float,
+    lon: float,
+    year: Optional[int] = None,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
+) -> Dict[str, Any]:
     if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
         raise ValueError("Latitude must be in [-90, 90] and longitude in [-180, 180].")
 
-    # Default to the most recently completed full calendar year so we never label partial/future data as historical annual totals
+    # Default to 1990-2025 climate average (clamped to completed calendar years) unless a single year is specified
     today = dt.date.today()
-    target_year = year if year is not None else (today.year - 1)
-    if target_year < 1950 or target_year >= today.year:
-        raise ValueError(f"Historical year must be between 1950 and {today.year - 1} (complete historical calendar years only).")
+    if start_year is not None or end_year is not None:
+        s_year = start_year if start_year is not None else 1990
+        e_year = end_year if end_year is not None else min(2025, today.year - 1)
+    elif year is not None:
+        s_year = year
+        e_year = year
+    else:
+        s_year = 1990
+        e_year = min(2025, today.year - 1)
 
-    start_date = f"{target_year}-01-01"
-    end_date = f"{target_year}-12-31"
+    if s_year < 1950 or e_year >= today.year or s_year > e_year:
+        raise ValueError(
+            f"Historical range must fall within completed calendar years 1950-{today.year - 1}."
+        )
+
+    start_date = f"{s_year}-01-01"
+    end_date = f"{e_year}-12-31"
+    is_multi_year = e_year > s_year
 
     try:
         resp = requests.get(
@@ -84,7 +102,7 @@ def fetch_historical_rainfall(lat: float, lon: float, year: Optional[int] = None
                 "daily": "precipitation_sum",
                 "timezone": "UTC",
             },
-            timeout=REQUEST_TIMEOUT_SEC,
+            timeout=25,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -99,28 +117,49 @@ def fetch_historical_rainfall(lat: float, lon: float, year: Optional[int] = None
         raise WeatherProviderError("Historical rainfall provider returned incomplete daily series.")
 
     monthly_totals = [0.0] * 12
+    month_years: List[set[str]] = [set() for _ in range(12)]
+    all_years: set[str] = set()
     valid_days = 0
     for date_str, val in zip(times, precip):
         if val is None:
             continue
-        month_idx = int(date_str.split("-")[1]) - 1
+        year_str, month_str, _ = date_str.split("-")
+        month_idx = int(month_str) - 1
         monthly_totals[month_idx] += float(val)
+        month_years[month_idx].add(year_str)
+        all_years.add(year_str)
         valid_days += 1
 
     if valid_days == 0:
         raise WeatherProviderError("No valid historical precipitation observations were available for this coordinate.")
 
-    monthly_rounded = [round(x, 1) for x in monthly_totals]
+    years_observed = max(1, len(all_years))
+    monthly_rounded = [
+        round(monthly_totals[i] / (max(1, len(month_years[i])) if is_multi_year else 1), 1)
+        for i in range(12)
+    ]
     annual_total = round(sum(monthly_rounded), 1)
 
     return {
         "latitude": data.get("latitude", lat),
         "longitude": data.get("longitude", lon),
-        "year": target_year,
+        "year": e_year,
+        "start_year": s_year,
+        "end_year": e_year,
+        "years_observed": years_observed,
+        "is_multi_year_average": is_multi_year,
         "start_date": start_date,
         "end_date": end_date,
-        "period_label": f"{start_date} to {end_date} (Observed Calendar Year {target_year})",
-        "source": "Open-Meteo Historical Weather Archive (ERA5 Reanalysis)",
+        "period_label": (
+            f"{s_year}-{e_year} ({years_observed}-Year Historical Mean)"
+            if is_multi_year
+            else f"{start_date} to {end_date} (Observed Calendar Year {e_year})"
+        ),
+        "source": (
+            f"Open-Meteo Historical Weather Archive (ERA5 Reanalysis, {s_year}-{e_year} Average)"
+            if is_multi_year
+            else "Open-Meteo Historical Weather Archive (ERA5 Reanalysis)"
+        ),
         "units": "mm",
         "valid_days": valid_days,
         "monthly_rainfall_mm": monthly_rounded,

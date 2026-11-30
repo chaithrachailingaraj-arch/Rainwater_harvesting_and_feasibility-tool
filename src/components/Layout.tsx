@@ -22,6 +22,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     { label: 'Overview', to: '/' },
+    { label: 'About', to: '/about' },
     { label: 'Calculator', to: '/calculator' },
     { label: 'Dashboard', to: '/dashboard' },
     { label: 'Maintenance', to: '/maintenance' },
@@ -31,7 +32,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-[#060B18] text-slate-100">
       {/* Top Bar (3-zone contract: Wordmark — Nav Links — Primary Action) */}
-      <header className="no-print sticky top-0 z-40 border-b border-slate-800/80 bg-[#060B18]/95">
+      <header className="no-print sticky top-0 z-40 border-b border-slate-800/80 bg-[#060B18] shadow-sm shadow-black/30">
         <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-8 px-5 py-3.5 sm:px-8">
           <Link
             to="/"
@@ -40,7 +41,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             Rainwise
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center md:gap-5 lg:gap-7 text-sm font-medium text-slate-300">
             {navItems.map((item) => {
               const active =
                 item.to === '/'
@@ -141,7 +142,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <span aria-hidden="true">·</span>
             <span>Historical precipitation data via Open-Meteo ERA5 Archive</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
+            <Link to="/about" className="hover:text-cyan-300 transition-colors whitespace-nowrap">
+              About
+            </Link>
             <Link to="/calculator" className="hover:text-cyan-300 transition-colors whitespace-nowrap">
               Calculator
             </Link>

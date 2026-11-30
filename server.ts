@@ -78,6 +78,161 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '256kb' }));
 
+  interface CachedWeatherEntry {
+    expiresAt: number;
+    payload: Record<string, unknown>;
+  }
+  const weatherCache = new Map<string, CachedWeatherEntry>();
+
+  function wmoCodeToText(code?: number): string {
+    if (code === undefined || code === null) return 'current sky conditions';
+    if (code === 0) return 'clear sky';
+    if (code <= 3) return 'partly cloudy';
+    if (code === 45 || code === 48) return 'foggy conditions';
+    if (code >= 51 && code <= 57) return 'drizzle';
+    if (code >= 61 && code <= 67) return 'rain';
+    if (code >= 71 && code <= 77) return 'snowfall';
+    if (code >= 80 && code <= 82) return 'rain showers';
+    if (code >= 95) return 'thunderstorms';
+    return 'variable conditions';
+  }
+
+  function classifyUsAqi(aqi: number | null): string {
+    if (aqi === null || !Number.isFinite(aqi)) return 'Unknown';
+    if (aqi <= 50) return 'Good';
+    if (aqi <= 100) return 'Moderate';
+    if (aqi <= 150) return 'Unhealthy for Sensitive Groups';
+    if (aqi <= 200) return 'Unhealthy';
+    if (aqi <= 300) return 'Very Unhealthy';
+    return 'Hazardous';
+  }
+
+  async function fetchOpenMeteoLiveWeather(locationQuery: string) {
+    let lat: number | null = null;
+    let lon: number | null = null;
+    let resolvedLabel = locationQuery;
+
+    const coordMatch = locationQuery.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    if (coordMatch) {
+      lat = Number(coordMatch[1]);
+      lon = Number(coordMatch[2]);
+      if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        throw new Error('Coordinates must be valid latitude (-90..90) and longitude (-180..180).');
+      }
+      resolvedLabel = `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+    } else {
+      const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+      geoUrl.searchParams.set('name', locationQuery);
+      geoUrl.searchParams.set('count', '1');
+      geoUrl.searchParams.set('language', 'en');
+      geoUrl.searchParams.set('format', 'json');
+      const geoResp = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(10000) });
+      if (!geoResp.ok) throw new Error('Geocoding service returned an error.');
+      const geoData = (await geoResp.json()) as { results?: Array<Record<string, unknown>> };
+      const first = geoData.results?.[0];
+      if (!first) {
+        throw new Error(`No matching location found for "${locationQuery}".`);
+      }
+      lat = Number(first.latitude);
+      lon = Number(first.longitude);
+      resolvedLabel = [first.name, first.admin1, first.country].filter(Boolean).join(', ');
+    }
+
+    const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+    forecastUrl.searchParams.set('latitude', lat.toFixed(4));
+    forecastUrl.searchParams.set('longitude', lon.toFixed(4));
+    forecastUrl.searchParams.set('current', 'temperature_2m,precipitation,weather_code');
+    forecastUrl.searchParams.set('hourly', 'precipitation_probability');
+    forecastUrl.searchParams.set('daily', 'precipitation_probability_max');
+    forecastUrl.searchParams.set('forecast_days', '1');
+    forecastUrl.searchParams.set('timezone', 'auto');
+
+    const aqiUrl = new URL('https://air-quality-api.open-meteo.com/v1/air-quality');
+    aqiUrl.searchParams.set('latitude', lat.toFixed(4));
+    aqiUrl.searchParams.set('longitude', lon.toFixed(4));
+    aqiUrl.searchParams.set('current', 'us_aqi,pm2_5,pm10');
+
+    const [forecastResp, aqiResp] = await Promise.all([
+      fetch(forecastUrl.toString(), { signal: AbortSignal.timeout(10000) }),
+      fetch(aqiUrl.toString(), { signal: AbortSignal.timeout(10000) }),
+    ]);
+
+    if (!forecastResp.ok) throw new Error('Live weather forecast service returned an error.');
+
+    const forecast = (await forecastResp.json()) as {
+      current?: { time?: string; temperature_2m?: number; precipitation?: number; weather_code?: number };
+      hourly?: { time?: string[]; precipitation_probability?: Array<number | null> };
+      daily?: { precipitation_probability_max?: Array<number | null> };
+    };
+
+    const aqiData = aqiResp.ok
+      ? ((await aqiResp.json()) as { current?: { us_aqi?: number; pm2_5?: number; pm10?: number } })
+      : null;
+
+    const currentTempC = forecast.current?.temperature_2m;
+    const tempSummary =
+      typeof currentTempC === 'number'
+        ? `${Math.round(currentTempC)}°C / ${Math.round((currentTempC * 9) / 5 + 32)}°F`
+        : '';
+
+    const dailyMaxProb = forecast.daily?.precipitation_probability_max?.[0] ?? null;
+    const hourlyProbs = forecast.hourly?.precipitation_probability || [];
+    const currentHourPrefix = (forecast.current?.time || '').slice(0, 13);
+    const currentHourIdx = (forecast.hourly?.time || []).findIndex((t) => t.startsWith(currentHourPrefix));
+    const currentHourProb = currentHourIdx >= 0 ? (hourlyProbs[currentHourIdx] ?? null) : null;
+    const rainPct =
+      typeof dailyMaxProb === 'number'
+        ? dailyMaxProb
+        : typeof currentHourProb === 'number'
+          ? currentHourProb
+          : null;
+
+    const skyText = wmoCodeToText(forecast.current?.weather_code);
+    const currentPrecipMm = forecast.current?.precipitation ?? 0;
+    const precipitationSummary =
+      rainPct !== null
+        ? `Up to ${rainPct}% precipitation probability today with ${skyText}${currentPrecipMm > 0 ? ` (${currentPrecipMm} mm/hr current rain)` : ''}.`
+        : `Current conditions show ${skyText}.`;
+
+    const aqiVal = typeof aqiData?.current?.us_aqi === 'number' ? Math.round(aqiData.current.us_aqi) : null;
+    const aqiCategory = classifyUsAqi(aqiVal);
+    const pm25 = aqiData?.current?.pm2_5;
+    const pm10 = aqiData?.current?.pm10;
+    const airQualitySummary =
+      aqiVal !== null
+        ? `Live US AQI is ${aqiVal} (${aqiCategory})${typeof pm25 === 'number' ? ` · PM2.5: ${pm25} µg/m³` : ''}${typeof pm10 === 'number' ? `, PM10: ${pm10} µg/m³` : ''}.`
+        : 'Real-time air quality sensor data unavailable for this coordinate.';
+
+    let harvestingGuidance = 'Ensure leaf screens and gutters are clear so incoming rain routes cleanly to your cistern.';
+    if (aqiVal !== null && aqiVal > 100) {
+      harvestingGuidance =
+        'Elevated airborne particulates detected—verify your first-flush diverter is empty so initial roof wash stays out of storage.';
+    } else if (rainPct !== null && rainPct >= 55) {
+      harvestingGuidance =
+        'Significant rain likelihood today—check downspout screens, first-flush drain valves, and tank overflow mesh ahead of runoff.';
+    } else if (rainPct !== null && rainPct <= 20) {
+      harvestingGuidance =
+        'Low precipitation chance today—good dry window to inspect roof flashing, rinse inlet filters, and clean gutters.';
+    }
+
+    return {
+      location: resolvedLabel,
+      rainfallProbabilityPct: rainPct,
+      precipitationSummary,
+      temperatureSummary: tempSummary,
+      aqiValue: aqiVal,
+      aqiCategory,
+      airQualitySummary,
+      harvestingGuidance,
+      providerLabel: 'Live Forecast & Air Quality · Open-Meteo',
+      sources: [
+        { title: 'Open-Meteo Weather Forecast API', uri: 'https://open-meteo.com/en/docs' },
+        { title: 'Open-Meteo Air Quality API (US AQI)', uri: 'https://open-meteo.com/en/docs/air-quality-api' },
+      ],
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+
   app.get('/api/local-weather', async (req, res) => {
     const location = String(req.query.location || '').trim();
     if (location.length < 2 || location.length > 120) {
@@ -85,15 +240,15 @@ async function startServer() {
       return;
     }
 
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Live weather search grounding requires GEMINI_API_KEY to be configured on the server.',
-      });
+    const cacheKey = location.toLowerCase();
+    const cached = weatherCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.payload);
       return;
     }
 
-    try {
+    const ai = getGeminiClient();
+    if (ai) {
       const prompt = [
         `Check the current real-time weather forecast (specifically rainfall / precipitation probability percentage today and current conditions) and current Air Quality Index (AQI and category) for: "${location}".`,
         'Return ONLY a raw JSON object (no markdown fences) with these exact keys:',
@@ -109,100 +264,79 @@ async function startServer() {
         '}',
       ].join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a meteorological and rainwater-harvesting data assistant. Always use Google Search to look up current real-time rainfall probability and AQI for the requested location. Never invent numbers; use null if an exact value cannot be verified.',
-          tools: [{ googleSearch: {} }],
-        },
-      });
+      for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+        try {
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config: {
+              systemInstruction:
+                'You are a meteorological and rainwater-harvesting data assistant. Always use Google Search to look up current real-time rainfall probability and AQI for the requested location. Never invent numbers; use null if an exact value cannot be verified.',
+              tools: [{ googleSearch: {} }],
+            },
+          });
 
-      const rawText = (response.text ?? '').trim();
-      const cleanedJson = rawText
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
+          const rawText = (response.text ?? '').trim();
+          const cleanedJson = rawText
+            .replace(/^```json\s*/i, '')
+            .replace(/^```\s*/i, '')
+            .replace(/\s*```$/i, '')
+            .trim();
 
-      let parsed: Record<string, unknown> = {};
-      try {
-        parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
-      } catch {
-        const match = cleanedJson.match(/\{[\s\S]*\}/);
-        if (match) {
-          parsed = JSON.parse(match[0]) as Record<string, unknown>;
-        } else {
-          parsed = {
-            resolvedLocation: location,
-            rainfallProbabilityPct: null,
-            precipitationSummary: rawText || 'Live weather summary retrieved.',
-            temperatureSummary: '',
-            aqiValue: null,
-            aqiCategory: 'Unknown',
-            airQualitySummary: 'See grounded sources below for detailed local air quality readings.',
-            harvestingGuidance: 'Ensure leaf screens and first-flush diverters are clear ahead of rainfall.',
-          };
+          let parsed: Record<string, unknown> = {};
+          try {
+            parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+          } catch {
+            const match = cleanedJson.match(/\{[\s\S]*\}/);
+            if (match) {
+              parsed = JSON.parse(match[0]) as Record<string, unknown>;
+            }
+          }
+
+          const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+          const sources = groundingChunks
+            .map((chunk) => chunk.web)
+            .filter((w): w is { uri?: string; title?: string } => Boolean(w?.uri))
+            .map((w) => ({
+              title: w.title || w.uri || 'Web Source',
+              uri: w.uri!,
+            }))
+            .filter((s, idx, arr) => arr.findIndex((other) => other.uri === s.uri) === idx)
+            .slice(0, 5);
+
+          if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+            const payload = {
+              location: String(parsed.resolvedLocation || location),
+              rainfallProbabilityPct:
+                typeof parsed.rainfallProbabilityPct === 'number' ? parsed.rainfallProbabilityPct : null,
+              precipitationSummary: String(parsed.precipitationSummary || ''),
+              temperatureSummary: String(parsed.temperatureSummary || ''),
+              aqiValue: typeof parsed.aqiValue === 'number' ? parsed.aqiValue : null,
+              aqiCategory: String(parsed.aqiCategory || 'Unknown'),
+              airQualitySummary: String(parsed.airQualitySummary || ''),
+              harvestingGuidance: String(parsed.harvestingGuidance || ''),
+              providerLabel: 'Grounded via Google Search',
+              sources,
+              fetchedAt: new Date().toISOString(),
+            };
+            weatherCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, payload });
+            res.json(payload);
+            return;
+          }
+        } catch {
+          // Try next Gemini model or fall through to live Open-Meteo meteorological endpoints
         }
       }
+    }
 
-      const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      const sources = groundingChunks
-        .map((chunk) => chunk.web)
-        .filter((w): w is { uri?: string; title?: string } => Boolean(w?.uri))
-        .map((w) => ({
-          title: w.title || w.uri || 'Web Source',
-          uri: w.uri!,
-        }))
-        .filter((s, idx, arr) => arr.findIndex((other) => other.uri === s.uri) === idx)
-        .slice(0, 5);
-
-      res.json({
-        location: String(parsed.resolvedLocation || location),
-        rainfallProbabilityPct:
-          typeof parsed.rainfallProbabilityPct === 'number' ? parsed.rainfallProbabilityPct : null,
-        precipitationSummary: String(parsed.precipitationSummary || ''),
-        temperatureSummary: String(parsed.temperatureSummary || ''),
-        aqiValue: typeof parsed.aqiValue === 'number' ? parsed.aqiValue : null,
-        aqiCategory: String(parsed.aqiCategory || 'Unknown'),
-        airQualitySummary: String(parsed.airQualitySummary || ''),
-        harvestingGuidance: String(parsed.harvestingGuidance || ''),
-        sources,
-        fetchedAt: new Date().toISOString(),
-      });
+    try {
+      const livePayload = await fetchOpenMeteoLiveWeather(location);
+      weatherCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, payload: livePayload });
+      res.json(livePayload);
     } catch (err) {
-      const rawMessage = err instanceof Error ? err.message : 'Unable to fetch grounded weather data.';
-      let friendlyMessage = rawMessage;
-      let statusCode = 502;
-      try {
-        const parsedErr = JSON.parse(rawMessage) as { error?: { code?: number; message?: string; status?: string } };
-        if (parsedErr?.error?.message) {
-          friendlyMessage = parsedErr.error.message;
-        }
-        if (parsedErr?.error?.code === 429 || parsedErr?.error?.status === 'RESOURCE_EXHAUSTED') {
-          statusCode = 429;
-          friendlyMessage =
-            'Live search grounding quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.';
-        }
-      } catch {
-        if (rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('"code":429')) {
-          statusCode = 429;
-          friendlyMessage =
-            'Live search grounding quota or rate limit was reached for GEMINI_API_KEY. Please retry shortly or check your Gemini API plan.';
-        }
-      }
-      res.status(statusCode).json({ error: friendlyMessage });
+      const msg = err instanceof Error ? err.message : 'Unable to retrieve live local weather and air quality.';
+      res.status(502).json({ error: msg });
     }
-  });
-
-  // Optional proxy to standalone Python Flask server when FLASK_API_URL is set
-  app.use('/api', async (req, res, next) => {
-    if (FLASK_API_URL) {
-      const handled = await proxyToFlask(req, res);
-      if (handled) return;
-    }
-    next();
   });
 
   app.get('/api/health', (_req, res) => {
@@ -265,19 +399,44 @@ async function startServer() {
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
     const currentYear = new Date().getUTCFullYear();
-    const year = req.query.year ? Number(req.query.year) : currentYear - 1;
+
+    const periodParam = String(req.query.period || '').trim();
+    let startYear: number;
+    let endYear: number;
+
+    if (periodParam === '1990-2025' || req.query.start_year || req.query.end_year) {
+      startYear = req.query.start_year ? Number(req.query.start_year) : 1990;
+      endYear = req.query.end_year ? Number(req.query.end_year) : Math.min(2025, currentYear - 1);
+    } else if (req.query.year) {
+      const yr = Number(req.query.year);
+      startYear = yr;
+      endYear = yr;
+    } else {
+      // Default to 1990-2025 historical climate average (clamped to completed calendar years)
+      startYear = 1990;
+      endYear = Math.min(2025, currentYear - 1);
+    }
 
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
       res.status(400).json({ error: 'Valid latitude and longitude coordinates are required.' });
       return;
     }
-    if (!Number.isInteger(year) || year < 1950 || year >= currentYear) {
-      res.status(400).json({ error: `Historical year must be between 1950 and ${currentYear - 1} (completed calendar years only).` });
+    if (
+      !Number.isInteger(startYear) ||
+      !Number.isInteger(endYear) ||
+      startYear < 1950 ||
+      endYear >= currentYear ||
+      startYear > endYear
+    ) {
+      res.status(400).json({
+        error: `Historical range must fall within completed calendar years 1950–${currentYear - 1}.`,
+      });
       return;
     }
 
-    const startDate = `${year}-01-01`;
-    const endDate = `${year}-12-31`;
+    const startDate = `${startYear}-01-01`;
+    const endDate = `${endYear}-12-31`;
+    const isMultiYear = endYear > startYear;
 
     try {
       const url = new URL('https://archive-api.open-meteo.com/v1/archive');
@@ -288,7 +447,7 @@ async function startServer() {
       url.searchParams.set('daily', 'precipitation_sum');
       url.searchParams.set('timezone', 'UTC');
 
-      const upstream = await fetch(url.toString(), { signal: AbortSignal.timeout(12000) });
+      const upstream = await fetch(url.toString(), { signal: AbortSignal.timeout(25000) });
       if (!upstream.ok) {
         res.status(502).json({ error: 'Historical rainfall archive returned an error.' });
         return;
@@ -307,13 +466,19 @@ async function startServer() {
       }
 
       const monthlyTotals = new Array<number>(12).fill(0);
+      const monthYears = Array.from({ length: 12 }, () => new Set<string>());
+      const allYears = new Set<string>();
       let validDays = 0;
+
       for (let i = 0; i < times.length; i++) {
         const val = precip[i];
         if (val === null || val === undefined) continue;
-        const monthIdx = Number(times[i].split('-')[1]) - 1;
+        const [yearStr, monthStr] = times[i].split('-');
+        const monthIdx = Number(monthStr) - 1;
         if (monthIdx >= 0 && monthIdx < 12) {
           monthlyTotals[monthIdx] += Number(val);
+          monthYears[monthIdx].add(yearStr);
+          allYears.add(yearStr);
           validDays++;
         }
       }
@@ -323,20 +488,32 @@ async function startServer() {
         return;
       }
 
-      const monthlyRounded = monthlyTotals.map((v) => Math.round(v * 10) / 10);
-      const annualTotal = Math.round(monthlyRounded.reduce((acc, v) => acc + v, 0) * 10) / 10;
+      const yearsObserved = Math.max(1, allYears.size);
+      const monthlyValues = monthlyTotals.map((total, idx) => {
+        const denom = isMultiYear ? Math.max(1, monthYears[idx].size) : 1;
+        return Math.round((total / denom) * 10) / 10;
+      });
+      const annualTotal = Math.round(monthlyValues.reduce((acc, v) => acc + v, 0) * 10) / 10;
 
       res.json({
         latitude: data.latitude ?? lat,
         longitude: data.longitude ?? lon,
-        year,
+        year: endYear,
+        start_year: startYear,
+        end_year: endYear,
+        years_observed: yearsObserved,
+        is_multi_year_average: isMultiYear,
         start_date: startDate,
         end_date: endDate,
-        period_label: `${startDate} to ${endDate} (Observed Calendar Year ${year})`,
-        source: 'Open-Meteo Historical Weather Archive (ERA5 Reanalysis)',
+        period_label: isMultiYear
+          ? `${startYear}–${endYear} (${yearsObserved}-Year Historical Mean)`
+          : `${startDate} to ${endDate} (Observed Calendar Year ${endYear})`,
+        source: isMultiYear
+          ? `Open-Meteo Historical Weather Archive (ERA5 Reanalysis, ${startYear}–${endYear} Average)`
+          : 'Open-Meteo Historical Weather Archive (ERA5 Reanalysis)',
         units: 'mm',
         valid_days: validDays,
-        monthly_rainfall_mm: monthlyRounded,
+        monthly_rainfall_mm: monthlyValues,
         annual_rainfall_mm: annualTotal,
       });
     } catch {
@@ -434,8 +611,12 @@ async function startServer() {
     res.json({ materials: ROOF_MATERIALS });
   });
 
-  // Protected Supabase pass-through routes when running without separate Flask process
+  // Optional Flask proxy fallback for additional /api/* routes when configured
   app.all('/api/*', async (req, res) => {
+    if (FLASK_API_URL) {
+      const handled = await proxyToFlask(req, res);
+      if (handled) return;
+    }
     const sessionUser = await verifySupabaseSession(req.headers.authorization);
     if (!sessionUser) {
       res.status(401).json({ error: 'Authentication required. Start the Python Flask API or configure Supabase credentials.' });
