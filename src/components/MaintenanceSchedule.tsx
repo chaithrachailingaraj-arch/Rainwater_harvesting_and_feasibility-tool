@@ -119,8 +119,8 @@ function StatusBadge({ task, labels }: { task: MaintenanceTask; labels: Translat
 
   if (info.status === 'overdue') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/50 bg-rose-950/50 px-2 py-0.5 text-[11px] font-semibold text-rose-200 whitespace-nowrap">
-        <AlertTriangle className="h-3 w-3 text-rose-400" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--rw-err-text)] whitespace-nowrap">
+        <AlertTriangle className="h-3 w-3 text-[var(--rw-err-icon)]" aria-hidden="true" />
         <span>{info.label}</span>
       </span>
     );
@@ -128,8 +128,8 @@ function StatusBadge({ task, labels }: { task: MaintenanceTask; labels: Translat
 
   if (info.status === 'due_soon') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-950/45 px-2 py-0.5 text-[11px] font-semibold text-amber-200 whitespace-nowrap">
-        <Clock className="h-3 w-3 text-amber-400" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--rw-warn-border)] bg-[var(--rw-warn-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--rw-warn-text)] whitespace-nowrap">
+        <Clock className="h-3 w-3 text-[var(--rw-warn-icon)]" aria-hidden="true" />
         <span>{info.label}</span>
       </span>
     );
@@ -137,16 +137,16 @@ function StatusBadge({ task, labels }: { task: MaintenanceTask; labels: Translat
 
   if (info.status === 'completed') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 whitespace-nowrap">
-        <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--rw-ok-border)] bg-[var(--rw-ok-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--rw-ok-text)] whitespace-nowrap">
+        <CheckCircle2 className="h-3 w-3 text-[var(--rw-ok-icon)]" aria-hidden="true" />
         <span>{info.label}</span>
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/35 bg-cyan-950/35 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 whitespace-nowrap">
-      <Calendar className="h-3 w-3 text-cyan-400" aria-hidden="true" />
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--rw-accent-border)] bg-[var(--rw-accent-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--rw-accent-soft)] whitespace-nowrap">
+      <Calendar className="h-3 w-3 text-[var(--rw-accent-soft)]" aria-hidden="true" />
       <span>{info.label}</span>
     </span>
   );
@@ -185,7 +185,6 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'attention' | 'scheduled' | 'completed'>('all');
 
-  // New Task Form State
   const [title, setTitle] = useState('');
   const [componentType, setComponentType] = useState<ComponentType>('gutter');
   const [intervalDays, setIntervalDays] = useState<number>(90);
@@ -194,7 +193,6 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
-  // Browser Notification State
   const notificationSupported = typeof window !== 'undefined' && 'Notification' in window;
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
     notificationSupported ? window.Notification.permission : 'unsupported',
@@ -234,7 +232,6 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     loadTasks();
   }, [loadTasks]);
 
-  // Persist local tasks when not using remote sync
   useEffect(() => {
     if (!useRemoteSync && !loading) {
       writeLocalTasks(tasks);
@@ -250,7 +247,6 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
     [tasks],
   );
 
-  // Trigger automatic local browser notification once per day for overdue/due-today tasks when granted
   useEffect(() => {
     if (!notificationSupported || notifPermission !== 'granted' || loading) return;
     const dueNow = tasks.filter((task) => {
@@ -510,20 +506,20 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
   return (
     <section
       aria-label={t.maintenance.title}
-      className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-5 sm:p-6 space-y-6"
+      className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-5 sm:p-6 space-y-6"
     >
       {/* Header & Browser Notification Controls */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-slate-800/80 pb-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-[var(--rw-border)] pb-5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-xl font-semibold text-slate-50">
+            <h2 className="font-display text-xl font-semibold text-[var(--rw-text)]">
               {t.maintenance.title}
             </h2>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-[var(--rw-text-muted)]">
               · {useRemoteSync ? t.maintenance.syncedNote : t.maintenance.localNote}
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-slate-400 max-w-2xl">
+          <p className="text-xs leading-relaxed text-[var(--rw-text-muted)] max-w-2xl">
             {t.maintenance.subtitle}
           </p>
         </div>
@@ -533,21 +529,21 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
             <button
               type="button"
               onClick={handleSendDueDigestNotification}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-3 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-950/70 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rw-accent-border)] bg-[var(--rw-accent-tint)] px-3 py-2 text-xs font-medium text-[var(--rw-accent-soft)] hover:opacity-90 whitespace-nowrap"
             >
-              <Bell className="h-3.5 w-3.5 text-cyan-400" />
+              <Bell className="h-3.5 w-3.5" />
               {t.maintenance.checkAlerts}
             </button>
           ) : (
             <button
               type="button"
               onClick={handleEnableNotifications}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-2 text-xs font-medium text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] px-3 py-2 text-xs font-medium text-[var(--rw-text)] hover:border-[var(--rw-accent)] hover:text-[var(--rw-accent-soft)] whitespace-nowrap"
             >
               {notifPermission === 'denied' || notifPermission === 'unsupported' ? (
-                <BellOff className="h-3.5 w-3.5 text-slate-400" />
+                <BellOff className="h-3.5 w-3.5 text-[var(--rw-text-muted)]" />
               ) : (
-                <Bell className="h-3.5 w-3.5 text-violet-300" />
+                <Bell className="h-3.5 w-3.5 text-[var(--rw-secondary-soft)]" />
               )}
               {notifPermission === 'denied' ? t.maintenance.alertsBlocked : t.maintenance.enableAlerts}
             </button>
@@ -556,7 +552,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       </div>
 
       {notifFeedback && (
-        <div className="rounded-lg border border-cyan-500/35 bg-cyan-950/30 px-3.5 py-2 text-xs text-cyan-200">
+        <div className="rounded-lg border border-[var(--rw-accent-border)] bg-[var(--rw-accent-tint)] px-3.5 py-2 text-xs text-[var(--rw-accent-soft)]">
           {notifFeedback}
         </div>
       )}
@@ -564,39 +560,47 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       {/* Summary Strip */}
       {!compact && (
         <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">{t.maintenance.statOverdue}</p>
-            <p className={`mt-1 font-mono-tabular text-xl font-bold ${stats.overdue > 0 ? 'text-rose-300' : 'text-slate-100'}`}>
+          <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+            <p className="text-[11px] text-[var(--rw-text-muted)]">{t.maintenance.statOverdue}</p>
+            <p
+              className={`mt-1 font-mono-tabular text-xl font-bold ${
+                stats.overdue > 0 ? 'text-[var(--rw-err-text)]' : 'text-[var(--rw-text)]'
+              }`}
+            >
               {stats.overdue}
             </p>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">{t.maintenance.statDueSoon}</p>
-            <p className={`mt-1 font-mono-tabular text-xl font-bold ${stats.dueSoon > 0 ? 'text-amber-300' : 'text-slate-100'}`}>
+          <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+            <p className="text-[11px] text-[var(--rw-text-muted)]">{t.maintenance.statDueSoon}</p>
+            <p
+              className={`mt-1 font-mono-tabular text-xl font-bold ${
+                stats.dueSoon > 0 ? 'text-[var(--rw-warn-text)]' : 'text-[var(--rw-text)]'
+              }`}
+            >
               {stats.dueSoon}
             </p>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">{t.maintenance.statScheduled}</p>
-            <p className="mt-1 font-mono-tabular text-xl font-bold text-cyan-300">{stats.scheduled}</p>
+          <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+            <p className="text-[11px] text-[var(--rw-text-muted)]">{t.maintenance.statScheduled}</p>
+            <p className="mt-1 font-mono-tabular text-xl font-bold text-[var(--rw-accent-soft)]">{stats.scheduled}</p>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-            <p className="text-[11px] text-slate-400">{t.maintenance.statCompletions}</p>
-            <p className="mt-1 font-mono-tabular text-xl font-bold text-violet-300">{stats.completions}</p>
+          <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+            <p className="text-[11px] text-[var(--rw-text-muted)]">{t.maintenance.statCompletions}</p>
+            <p className="mt-1 font-mono-tabular text-xl font-bold text-[var(--rw-secondary-soft)]">{stats.completions}</p>
           </div>
         </div>
       )}
 
       {/* Quick Preset Fillers + Add Task Form */}
-      <div className="rounded-lg border border-slate-800 bg-[#091124] p-4 space-y-4">
+      <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-4 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400 mr-1">{t.maintenance.quickTemplates}</span>
+          <span className="text-xs text-[var(--rw-text-muted)] mr-1">{t.maintenance.quickTemplates}</span>
           {t.maintenance.presets.map((preset, idx) => (
             <button
               key={preset.title}
               type="button"
               onClick={() => handleApplyPreset(idx)}
-              className="rounded-md border border-slate-700/90 bg-[#0E1730] px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap"
+              className="rounded-md border border-[var(--rw-border-strong)] bg-[var(--rw-surface)] px-2.5 py-1 text-xs text-[var(--rw-text-body)] transition-colors hover:border-[var(--rw-accent)] hover:text-[var(--rw-accent-soft)] whitespace-nowrap"
             >
               + {preset.title}
             </button>
@@ -605,23 +609,23 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
 
         <form onSubmit={handleAddSubmit} className="grid gap-3 md:grid-cols-12 items-end">
           <label className="block md:col-span-4">
-            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.taskNameLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1">{t.maintenance.taskNameLabel}</span>
             <input
               type="text"
               maxLength={160}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t.maintenance.taskNamePlaceholder}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3 py-2 text-xs text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           <label className="block md:col-span-3">
-            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.componentLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1">{t.maintenance.componentLabel}</span>
             <select
               value={componentType}
               onChange={(e) => setComponentType(e.target.value as ComponentType)}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs text-slate-100 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-2.5 py-2 text-xs text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
             >
               {(Object.keys(t.maintenance.components) as ComponentType[]).map((key) => (
                 <option key={key} value={key}>
@@ -632,24 +636,24 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
           </label>
 
           <label className="block md:col-span-3">
-            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.dueDateLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1">{t.maintenance.dueDateLabel}</span>
             <input
               type="date"
               value={nextDueDate}
               onChange={(e) => setNextDueDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs font-mono-tabular text-slate-100 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-2.5 py-2 text-xs font-mono-tabular text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           <label className="block md:col-span-2">
-            <span className="block text-xs font-medium text-slate-300 mb-1">{t.maintenance.intervalLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1">{t.maintenance.intervalLabel}</span>
             <input
               type="number"
               min={1}
               max={1825}
               value={intervalDays}
               onChange={(e) => setIntervalDays(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-2.5 py-2 text-xs font-mono-tabular text-slate-100 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-2.5 py-2 text-xs font-mono-tabular text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
@@ -661,7 +665,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={t.maintenance.notesPlaceholder}
-              className="w-full rounded-lg border border-slate-800 bg-[#070D1F] px-3 py-2 text-xs text-slate-300 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3 py-2 text-xs text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
@@ -669,20 +673,20 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--rw-accent)] px-3 py-2 text-xs font-semibold text-[var(--rw-accent-ink)] transition-colors hover:bg-[var(--rw-accent-hover)] whitespace-nowrap disabled:opacity-60"
             >
               <Plus className="h-3.5 w-3.5" />
               {submitting ? t.maintenance.addingBtn : t.maintenance.addTaskBtn}
             </button>
           </div>
 
-          {formError && <p className="sm:col-span-12 text-xs text-rose-300">{formError}</p>}
+          {formError && <p className="sm:col-span-12 text-xs text-[var(--rw-err-text)]">{formError}</p>}
         </form>
       </div>
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#091124] p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-1">
           {[
             { id: 'all', label: `${t.maintenance.filterAll} (${tasks.length})` },
             { id: 'attention', label: `${t.maintenance.filterAttention} (${stats.overdue + stats.dueSoon})` },
@@ -695,8 +699,8 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
               onClick={() => setFilter(tab.id as typeof filter)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 filter === tab.id
-                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-[var(--rw-accent-tint)] text-[var(--rw-accent-soft)] border border-[var(--rw-accent-border)] font-semibold'
+                  : 'text-[var(--rw-text-muted)] hover:text-[var(--rw-text)] border border-transparent'
               }`}
             >
               {tab.label}
@@ -707,7 +711,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
         <button
           type="button"
           onClick={loadTasks}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs text-slate-300 hover:border-cyan-400/50 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] px-3 py-1.5 text-xs text-[var(--rw-text)] hover:border-[var(--rw-accent)] whitespace-nowrap"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           {t.common.refresh}
@@ -717,27 +721,27 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
       {/* Task List */}
       {loading ? (
         <div className="space-y-2.5">
-          <div className="h-16 rounded-lg bg-slate-800/50" />
-          <div className="h-16 rounded-lg bg-slate-800/50" />
+          <div className="h-16 rounded-lg bg-[var(--rw-skeleton)]" />
+          <div className="h-16 rounded-lg bg-[var(--rw-skeleton)]" />
         </div>
       ) : error ? (
-        <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-950/30 p-3.5 text-xs text-rose-200">
+        <div className="flex items-center justify-between rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] p-3.5 text-xs text-[var(--rw-err-text)]">
           <span>{error}</span>
           <button type="button" onClick={loadTasks} className="font-semibold underline">
             {t.common.retry}
           </button>
         </div>
       ) : filteredTasks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-700 bg-[#091124] p-7 text-center space-y-2">
-          <p className="text-sm text-slate-300">
+        <div className="rounded-lg border border-dashed border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] p-7 text-center space-y-2">
+          <p className="text-sm text-[var(--rw-text-body)]">
             {tasks.length === 0 ? t.maintenance.emptyTitle : t.maintenance.emptyFilteredTitle}
           </p>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[var(--rw-text-muted)]">
             {t.maintenance.emptyHint}
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-slate-800/80">
+        <div className="divide-y divide-[var(--rw-border)]">
           {filteredTasks.map((task) => (
             <div
               key={task.id}
@@ -748,12 +752,12 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                   type="button"
                   onClick={() => handleToggleCompleted(task)}
                   aria-label={task.title}
-                  className="mt-0.5 text-slate-400 hover:text-cyan-300 shrink-0"
+                  className="mt-0.5 text-[var(--rw-text-muted)] hover:text-[var(--rw-accent-soft)] shrink-0"
                 >
                   {task.is_completed ? (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                    <CheckCircle2 className="h-5 w-5 text-[var(--rw-ok-icon)]" />
                   ) : (
-                    <Circle className="h-5 w-5 text-slate-500" />
+                    <Circle className="h-5 w-5 text-[var(--rw-text-muted)]" />
                   )}
                 </button>
 
@@ -761,7 +765,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                   <div className="flex flex-wrap items-center gap-2">
                     <h3
                       className={`text-sm font-semibold ${
-                        task.is_completed ? 'line-through text-slate-500' : 'text-slate-100'
+                        task.is_completed ? 'line-through text-[var(--rw-text-muted)]' : 'text-[var(--rw-text)]'
                       }`}
                     >
                       {task.title}
@@ -769,7 +773,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                     <StatusBadge task={task} labels={t.maintenance} />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--rw-text-muted)]">
                     <span>{t.maintenance.components[task.component_type]}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tabular">
@@ -782,14 +786,14 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                     {(task.completion_count || 0) > 0 && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono-tabular text-emerald-300">
+                        <span className="font-mono-tabular text-[var(--rw-ok-text)]">
                           {t.maintenance.loggedPrefix} {task.completion_count}×
                         </span>
                       </>
                     )}
                   </div>
 
-                  {task.notes && <p className="text-xs text-slate-400 leading-relaxed">{task.notes}</p>}
+                  {task.notes && <p className="text-xs text-[var(--rw-text-body)] leading-relaxed">{task.notes}</p>}
                 </div>
               </div>
 
@@ -797,7 +801,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                 <button
                   type="button"
                   onClick={() => handleLogAndRollover(task)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/45 bg-violet-600/20 px-3 py-1.5 text-xs font-medium text-violet-100 transition-colors hover:bg-violet-600/35 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rw-secondary-border)] bg-[var(--rw-secondary-tint)] px-3 py-1.5 text-xs font-medium text-[var(--rw-secondary-soft)] transition-colors hover:opacity-90 whitespace-nowrap"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
                   {t.maintenance.logDonePrefix} (+{task.interval_days}d)
@@ -807,7 +811,7 @@ export function MaintenanceSchedule({ compact = false }: MaintenanceScheduleProp
                   type="button"
                   onClick={() => handleDeleteTask(task.id)}
                   aria-label={`${t.common.remove} ${task.title}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#091124] px-2.5 py-1.5 text-xs text-slate-300 hover:border-rose-500/60 hover:text-rose-200 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] px-2.5 py-1.5 text-xs text-[var(--rw-text-body)] hover:border-[var(--rw-err-border)] hover:text-[var(--rw-err-text)] whitespace-nowrap"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {t.common.remove}

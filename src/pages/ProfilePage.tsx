@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, ExternalLink, Palette, RefreshCw, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -12,11 +12,13 @@ import {
   type UserProfileRecord,
 } from '../lib/apiClient';
 import { type RoofMaterialKey } from '../lib/rainwiseMath';
+import { applyTheme, THEME_OPTIONS, useThemePalette } from '../lib/theme';
 
 export function ProfilePage() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const activePalette = useThemePalette();
 
   // Profile state
   const [profile, setProfile] = useState<UserProfileRecord | null>(null);
@@ -107,7 +109,6 @@ export function ProfilePage() {
     }
   };
 
-  // Portfolio metrics computed strictly from the user's own saved calculation records
   const portfolioStats = useMemo(() => {
     if (history.length === 0) {
       return { totalUsableL: 0, totalRoofM2: 0, totalEstSavings: 0, maxUsableL: 0 };
@@ -122,87 +123,88 @@ export function ProfilePage() {
   return (
     <div className="mx-auto max-w-[1240px] px-5 py-10 sm:px-8 space-y-10">
       {/* Profile Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rw-border)] pb-6">
         <div className="space-y-1">
-          <p className="text-xs font-medium text-violet-300">
+          <p className="text-xs font-medium text-[var(--rw-secondary-soft)]">
             {t.profile.kickerPrefix} · {profile?.email || user?.email}
           </p>
-          <h1 className="font-display text-3xl font-bold text-slate-50">
+          <h1 className="font-display text-3xl font-bold text-[var(--rw-text)]">
             {fullName || t.profile.defaultTitle}
           </h1>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-[var(--rw-text-body)]">
             {t.profile.subtitle}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             to="/maintenance"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-[#0E1730] px-4 py-2.5 text-xs font-semibold text-slate-200 transition-colors hover:border-cyan-400/60 hover:text-cyan-200 whitespace-nowrap"
+            className="inline-flex items-center justify-center rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--rw-text)] transition-colors hover:border-[var(--rw-accent)] hover:text-[var(--rw-accent-soft)] whitespace-nowrap"
           >
             {t.profile.openMaintenanceBtn}
           </Link>
           <Link
             to="/calculator"
-            className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap"
+            className="inline-flex items-center justify-center rounded-lg bg-[var(--rw-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--rw-accent-ink)] transition-colors hover:bg-[var(--rw-accent-hover)] whitespace-nowrap"
           >
             {t.profile.newCalcBtn}
           </Link>
         </div>
       </div>
 
-      {/* Top Grid: Profile Details Form + Water Collection Portfolio Timeline */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Account & Household Defaults */}
-        <section className="lg:col-span-5 rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 space-y-5">
+      {/* Top Grid: Profile Settings Column + Water Collection Portfolio Timeline */}
+      <div className="grid gap-6 lg:grid-cols-12 items-start">
+        {/* Settings Column: Account Defaults + Website Theme */}
+        <div className="lg:col-span-5 space-y-6">
+          <section className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 space-y-5">
           <div>
-            <h2 className="font-display text-lg font-semibold text-slate-100">
+            <h2 className="font-display text-lg font-semibold text-[var(--rw-text)]">
               {t.profile.defaultsTitle}
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-[var(--rw-text-muted)]">
               {t.profile.defaultsSubtitle}
             </p>
           </div>
 
           <form onSubmit={handleSaveProfile} className="space-y-4">
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.fullNameLabel}</span>
+              <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.profile.fullNameLabel}</span>
               <input
                 type="text"
                 required
                 maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm text-slate-100 focus:border-cyan-400"
+                className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3 py-2 text-sm text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.primaryLocationLabel}</span>
+              <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.profile.primaryLocationLabel}</span>
               <input
                 type="text"
                 maxLength={180}
                 value={defaultLocation}
                 onChange={(e) => setDefaultLocation(e.target.value)}
                 placeholder={t.profile.primaryLocationPlaceholder}
-                className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+                className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3 py-2 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
               />
             </label>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.householdSizeLabel}</span>
+                <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.profile.householdSizeLabel}</span>
                 <input
                   type="number"
                   min={1}
                   max={30}
                   value={householdSize}
                   onChange={(e) => setHouseholdSize(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm font-mono-tabular text-slate-100 focus:border-cyan-400"
+                  className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3 py-2 text-sm font-mono-tabular text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
                 />
               </label>
 
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.profile.waterTariffLabel}</span>
+                <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.profile.waterTariffLabel}</span>
                 <input
                   type="number"
                   min={0}
@@ -210,13 +212,17 @@ export function ProfilePage() {
                   step="0.25"
                   value={waterTariff}
                   onChange={(e) => setWaterTariff(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3 py-2 text-sm font-mono-tabular text-slate-100 focus:border-cyan-400"
+                  className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3 py-2 text-sm font-mono-tabular text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
                 />
               </label>
             </div>
 
             {profileStatus.msg && (
-              <p className={`text-xs ${profileStatus.type === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>
+              <p
+                className={`text-xs ${
+                  profileStatus.type === 'success' ? 'text-[var(--rw-ok-text)]' : 'text-[var(--rw-err-text)]'
+                }`}
+              >
                 {profileStatus.msg}
               </p>
             )}
@@ -224,52 +230,121 @@ export function ProfilePage() {
             <button
               type="submit"
               disabled={profileSaving}
-              className="inline-flex items-center justify-center rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-lg bg-[var(--rw-secondary)] px-4 py-2.5 text-xs font-semibold text-[var(--rw-secondary-ink)] transition-colors hover:bg-[var(--rw-secondary-hover)] disabled:opacity-60"
             >
               {profileSaving ? t.profile.savingProfileBtn : t.profile.saveProfileBtn}
             </button>
           </form>
-        </section>
+          </section>
 
-        {/* Distinctive Collection Portfolio & Water Impact Timeline */}
-        <section className="lg:col-span-7 rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 space-y-5">
+          {/* Appearance & Website Theme Settings */}
+          <section
+            aria-label={t.profile.themeTitle}
+            className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 space-y-4"
+          >
+            <div className="flex items-start gap-2.5">
+              <Palette className="mt-0.5 h-4 w-4 text-[var(--rw-accent-soft)] shrink-0" aria-hidden="true" />
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[var(--rw-text)]">
+                  {t.profile.themeTitle}
+                </h2>
+                <p className="mt-1 text-xs text-[var(--rw-text-muted)]">
+                  {t.profile.themeSubtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {THEME_OPTIONS.map((opt) => {
+                const isSelected = activePalette.id === opt.id;
+                const modeLabel = opt.mode === 'Light' ? t.profile.themeLightLabel : t.profile.themeDarkLabel;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => applyTheme(opt.id)}
+                    className={`flex flex-col justify-between gap-2.5 rounded-lg border p-3 text-left transition-colors ${
+                      isSelected
+                        ? 'border-[var(--rw-accent)] bg-[var(--rw-accent-glow)]'
+                        : 'border-[var(--rw-border)] bg-[var(--rw-surface-sub)] hover:border-[var(--rw-border-strong)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[var(--rw-border)] bg-[var(--rw-surface)] px-1.5 py-1">
+                        <span
+                          className="h-3 w-3 rounded-sm border border-[var(--rw-border-strong)]"
+                          style={{ backgroundColor: opt.swatchCanvas }}
+                        />
+                        <span
+                          className="h-3 w-3 rounded-sm"
+                          style={{ backgroundColor: opt.swatchPrimary }}
+                        />
+                        <span
+                          className="h-3 w-3 rounded-sm"
+                          style={{ backgroundColor: opt.swatchSecondary }}
+                        />
+                      </span>
+                      {isSelected ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--rw-accent-soft)] whitespace-nowrap">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t.profile.themeActiveLabel}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium text-[var(--rw-text-muted)] whitespace-nowrap">
+                          {modeLabel}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-semibold text-[var(--rw-text)] leading-snug">
+                      {opt.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        {/* Collection Portfolio & Water Impact Timeline */}
+        <section className="lg:col-span-7 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 space-y-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-semibold text-slate-100">
+              <h2 className="font-display text-lg font-semibold text-[var(--rw-text)]">
                 {t.profile.portfolioTitle}
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-[var(--rw-text-muted)]">
                 {t.profile.portfolioSubtitle}
               </p>
             </div>
-            <span className="font-mono-tabular text-xs text-cyan-300">
+            <span className="font-mono-tabular text-xs font-semibold text-[var(--rw-accent-soft)]">
               {history.length} {history.length === 1 ? t.profile.savedSiteSingular : t.profile.savedSitePlural}
             </span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-              <p className="text-[11px] text-slate-400">{t.profile.combinedPotential}</p>
-              <p className="mt-1 font-mono-tabular text-xl font-bold text-cyan-300">
+            <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+              <p className="text-[11px] text-[var(--rw-text-muted)]">{t.profile.combinedPotential}</p>
+              <p className="mt-1 font-mono-tabular text-xl font-bold text-[var(--rw-accent-soft)]">
                 {Math.round(portfolioStats.totalUsableL).toLocaleString()} L
               </p>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-              <p className="text-[11px] text-slate-400">{t.profile.totalRoof}</p>
-              <p className="mt-1 font-mono-tabular text-xl font-bold text-slate-100">
+            <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+              <p className="text-[11px] text-[var(--rw-text-muted)]">{t.profile.totalRoof}</p>
+              <p className="mt-1 font-mono-tabular text-xl font-bold text-[var(--rw-text)]">
                 {Math.round(portfolioStats.totalRoofM2).toLocaleString()} m²
               </p>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#091124] p-3.5">
-              <p className="text-[11px] text-slate-400">{t.profile.combinedSavings}</p>
-              <p className="mt-1 font-mono-tabular text-xl font-bold text-violet-300">
+            <div className="rounded-lg border border-[var(--rw-border)] bg-[var(--rw-surface-sub)] p-3.5">
+              <p className="text-[11px] text-[var(--rw-text-muted)]">{t.profile.combinedSavings}</p>
+              <p className="mt-1 font-mono-tabular text-xl font-bold text-[var(--rw-secondary-soft)]">
                 ${Math.round(portfolioStats.totalEstSavings).toLocaleString()}/yr
               </p>
             </div>
           </div>
 
           {history.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-700/80 bg-[#091124] p-6 text-center text-xs text-slate-400">
+            <div className="rounded-lg border border-dashed border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] p-6 text-center text-xs text-[var(--rw-text-muted)]">
               {t.profile.emptyPortfolio}
             </div>
           ) : (
@@ -282,18 +357,23 @@ export function ProfilePage() {
                 return (
                   <div key={item.id} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-200 truncate max-w-[60%]">
+                      <span className="font-medium text-[var(--rw-text)] truncate max-w-[60%]">
                         {item.location_name}
-                        <span className="text-slate-400 font-normal"> · {new Date(item.created_at).toLocaleDateString()}</span>
+                        <span className="text-[var(--rw-text-muted)] font-normal">
+                          {' '}· {new Date(item.created_at).toLocaleDateString()}
+                        </span>
                       </span>
-                      <span className="font-mono-tabular text-cyan-300">
+                      <span className="font-mono-tabular font-semibold text-[var(--rw-accent-soft)]">
                         {Math.round(Number(item.usable_collection_l)).toLocaleString()} L/yr
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--rw-track)]">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400"
-                        style={{ width: `${barWidth}%` }}
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${barWidth}%`,
+                          background: 'linear-gradient(90deg, var(--rw-secondary), var(--rw-accent))',
+                        }}
                       />
                     </div>
                   </div>
@@ -305,20 +385,20 @@ export function ProfilePage() {
       </div>
 
       {/* Saved Calculation History */}
-      <section className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 space-y-5">
+      <section className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-semibold text-slate-100">
+            <h2 className="font-display text-xl font-semibold text-[var(--rw-text)]">
               {t.profile.historyTitle}
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-[var(--rw-text-muted)]">
               {t.profile.historySubtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={loadAllData}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs text-slate-300 hover:border-cyan-400/50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] px-3 py-1.5 text-xs text-[var(--rw-text)] hover:border-[var(--rw-accent)]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {t.common.refresh}
@@ -327,28 +407,28 @@ export function ProfilePage() {
 
         {historyLoading ? (
           <div className="space-y-3">
-            <div className="h-14 rounded-lg bg-slate-800/60" />
-            <div className="h-14 rounded-lg bg-slate-800/60" />
+            <div className="h-14 rounded-lg bg-[var(--rw-skeleton)]" />
+            <div className="h-14 rounded-lg bg-[var(--rw-skeleton)]" />
           </div>
         ) : historyError ? (
-          <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] p-4 text-xs text-[var(--rw-err-text)]">
             <span>{historyError}</span>
             <button type="button" onClick={loadAllData} className="font-semibold underline">
               {t.common.retry}
             </button>
           </div>
         ) : history.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-700 bg-[#091124] p-8 text-center space-y-3">
-            <p className="text-sm text-slate-300">{t.profile.emptyHistory}</p>
+          <div className="rounded-lg border border-dashed border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] p-8 text-center space-y-3">
+            <p className="text-sm text-[var(--rw-text-body)]">{t.profile.emptyHistory}</p>
             <Link
               to="/calculator"
-              className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+              className="inline-flex items-center justify-center rounded-lg bg-[var(--rw-accent)] px-4 py-2 text-xs font-semibold text-[var(--rw-accent-ink)] hover:bg-[var(--rw-accent-hover)]"
             >
               {t.profile.runFirstBtn}
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800/80">
+          <div className="divide-y divide-[var(--rw-border)]">
             {history.map((item) => {
               const matLabel =
                 t.common.roofMaterials[item.roof_material as RoofMaterialKey]?.label || item.roof_material;
@@ -359,13 +439,13 @@ export function ProfilePage() {
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h3 className="text-sm font-semibold text-slate-100">{item.location_name}</h3>
-                      <span className="text-xs text-slate-500">·</span>
-                      <span className="font-mono-tabular text-xs text-slate-400">
+                      <h3 className="text-sm font-semibold text-[var(--rw-text)]">{item.location_name}</h3>
+                      <span className="text-xs text-[var(--rw-text-muted)]">·</span>
+                      <span className="font-mono-tabular text-xs text-[var(--rw-text-muted)]">
                         {new Date(item.created_at).toLocaleDateString()}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--rw-text-muted)]">
                       <span>{item.rainfall_period}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular">{item.annual_rainfall_mm} mm</span>
@@ -374,11 +454,11 @@ export function ProfilePage() {
                         {item.roof_area_m2} m² {matLabel}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular text-cyan-300 font-medium">
+                      <span className="font-mono-tabular text-[var(--rw-accent-soft)] font-medium">
                         {Math.round(Number(item.usable_collection_l)).toLocaleString()} {t.profile.usableSuffix}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular text-violet-300">
+                      <span className="font-mono-tabular text-[var(--rw-secondary-soft)] font-medium">
                         {item.recommended_tank_l.toLocaleString()} {t.profile.tankSuffix}
                       </span>
                     </div>
@@ -388,7 +468,7 @@ export function ProfilePage() {
                     <button
                       type="button"
                       onClick={() => navigate('/calculator', { state: { snapshot: item } })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/60 hover:text-cyan-200 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface-sub)] px-3 py-1.5 text-xs font-medium text-[var(--rw-text)] hover:border-[var(--rw-accent)] hover:text-[var(--rw-accent-soft)] whitespace-nowrap"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       {t.profile.openSnapshot}
@@ -398,7 +478,7 @@ export function ProfilePage() {
                       disabled={deletingCalcId === item.id}
                       onClick={() => handleDeleteCalc(item.id)}
                       aria-label={`${t.common.remove} ${item.location_name}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#091124] px-3 py-1.5 text-xs text-rose-300 hover:border-rose-500/60 hover:bg-rose-950/30 whitespace-nowrap disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] px-3 py-1.5 text-xs text-[var(--rw-err-text)] hover:opacity-90 whitespace-nowrap disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       {deletingCalcId === item.id ? t.common.removing : t.common.remove}

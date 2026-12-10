@@ -34,6 +34,7 @@ export interface HistoricalRainfallResponse {
   valid_days: number;
   monthly_rainfall_mm: number[];
   annual_rainfall_mm: number;
+  yearly_rainfall_mm?: Array<{ year: number; annual_mm: number }>;
 }
 
 export interface UserProfileRecord {
@@ -172,7 +173,13 @@ async function apiFetch<T>(path: string, options: RequestInit = {}, requireAuth 
     return remoteBody as T;
   }
 
-  const body = await resp.json().catch(() => ({}));
+  const rawText = await resp.text();
+  let body: Record<string, unknown> = {};
+  try {
+    body = JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    throw new Error(`Unexpected response from server (${resp.status}). Please retry.`);
+  }
   if (!resp.ok) {
     throw new Error((body as { error?: string }).error || `Request failed with status ${resp.status}`);
   }
@@ -184,15 +191,175 @@ export async function searchLocations(query: string): Promise<GeocodedPlace[]> {
   return data.results;
 }
 
-export type RainfallPeriodSelection = '1990-2025' | number;
+export async function reverseGeocodeLocation(lat: number, lon: number): Promise<GeocodedPlace> {
+  return apiFetch<GeocodedPlace>(`/api/reverse-geocode?lat=${encodeURIComponent(lat.toFixed(4))}&lon=${encodeURIComponent(lon.toFixed(4))}`);
+}
+
+const ACTIVE_PLACE_STORAGE_KEY = 'rainwise_active_place_v1';
+
+export function saveActivePlace(place: GeocodedPlace): void {
+  try {
+    localStorage.setItem(ACTIVE_PLACE_STORAGE_KEY, JSON.stringify(place));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getSavedActivePlace(): GeocodedPlace | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_PLACE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<GeocodedPlace>;
+    if (typeof parsed.latitude === 'number' && typeof parsed.longitude === 'number' && parsed.display_name) {
+      return parsed as GeocodedPlace;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+export async function detectCurrentLocationPlace(): Promise<{
+  place: GeocodedPlace;
+  approximate: boolean;
+  gpsBlockedOrDenied?: boolean;
+}> {
+  let gpsDenied = false;
+
+  const requestPosition = (opts: PositionOptions): Promise<{ lat: number; lon: number } | null> =>
+    new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        resolve(null);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            gpsDenied = true;
+          }
+          resolve(null);
+        },
+        opts,
+      );
+    });
+
+  // Try Wi-Fi / network browser location first (fast & reliable on laptops/desktops)
+  let gpsCoords = await requestPosition({ enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
+  // If not denied and still null, try high-accuracy GPS
+  if (!gpsCoords && !gpsDenied) {
+    gpsCoords = await requestPosition({ enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
+  }
+
+  if (gpsCoords) {
+    try {
+      const place = await reverseGeocodeLocation(gpsCoords.lat, gpsCoords.lon);
+      return { place, approximate: false };
+    } catch {
+      return {
+        place: {
+          id: 'gps-current',
+          name: 'Current Location',
+          admin1: '',
+          country: '',
+          display_name: `${gpsCoords.lat.toFixed(2)}, ${gpsCoords.lon.toFixed(2)}`,
+          latitude: gpsCoords.lat,
+          longitude: gpsCoords.lon,
+          timezone: 'UTC',
+        },
+        approximate: false,
+      };
+    }
+  }
+
+  // When GPS is blocked inside an iframe, IP lookup resolves to the ISP's regional gateway (e.g., Bengaluru for Hassan)
+  try {
+    const resp = await fetch('/api/ip-location');
+    if (resp.ok) {
+      const data = (await resp.json()) as {
+        latitude?: number;
+        longitude?: number;
+        city?: string;
+        region?: string;
+        country?: string;
+        label?: string;
+        isLocalhost?: boolean;
+      };
+      if (!data.isLocalhost && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+        const label = data.label?.trim() || `${data.latitude.toFixed(2)}, ${data.longitude.toFixed(2)}`;
+        return {
+          place: {
+            id: 'ip-current',
+            name: data.city || label,
+            admin1: data.region || '',
+            country: data.country || '',
+            display_name: label,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            timezone: 'UTC',
+          },
+          approximate: true,
+          gpsBlockedOrDenied: gpsDenied,
+        };
+      }
+    }
+  } catch {
+    // Try client-side IP fallback endpoints
+  }
+
+  for (const endpoint of ['https://get.geojs.io/v1/ip/geo.json', 'https://ipwho.is/']) {
+    try {
+      const resp = await fetch(endpoint, { signal: AbortSignal.timeout(5000) });
+      if (!resp.ok) continue;
+      const data = (await resp.json()) as {
+        success?: boolean;
+        city?: string;
+        region?: string;
+        country?: string;
+        latitude?: number | string;
+        longitude?: number | string;
+      };
+      if (data.success === false) continue;
+      const lat = Number(data.latitude);
+      const lon = Number(data.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const label = [data.city, data.region, data.country].filter(Boolean).join(', ') || `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+        return {
+          place: {
+            id: 'ip-browser-current',
+            name: data.city || label,
+            admin1: data.region || '',
+            country: data.country || '',
+            display_name: label,
+            latitude: lat,
+            longitude: lon,
+            timezone: 'UTC',
+          },
+          approximate: true,
+          gpsBlockedOrDenied: gpsDenied,
+        };
+      }
+    } catch {
+      // Try next endpoint
+    }
+  }
+
+  throw new Error('Could not detect your current location. Please search your city name instead.');
+}
+
+export type RainfallPeriodSelection = '1990-2026' | '1990-2025' | number;
 
 export async function lookupHistoricalRainfall(
   lat: number,
   lon: number,
-  period: RainfallPeriodSelection = '1990-2025',
+  period: RainfallPeriodSelection = '1990-2026',
 ): Promise<HistoricalRainfallResponse> {
   const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
-  if (period === '1990-2025') {
+  if (period === '1990-2026') {
+    params.set('period', '1990-2026');
+    params.set('start_year', '1990');
+    params.set('end_year', '2026');
+  } else if (period === '1990-2025') {
     params.set('period', '1990-2025');
     params.set('start_year', '1990');
     params.set('end_year', '2025');

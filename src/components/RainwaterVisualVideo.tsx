@@ -60,13 +60,13 @@ export function RainwaterVisualVideo() {
     <div
       id="visual-video"
       aria-label={t.video3d.title}
-      className="flex flex-col rounded-xl border border-slate-800/90 bg-[#0E1730] overflow-hidden flex-1"
+      className="flex flex-col rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] overflow-hidden flex-1"
     >
       {/* Top Info + Roof Finish Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-[#091124] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rw-border)] bg-[var(--rw-surface-sub)] px-4 py-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium text-violet-300">{t.video3d.kicker}</p>
-          <h2 className="font-display text-sm sm:text-base font-semibold text-slate-50 truncate">
+          <p className="text-[11px] font-medium text-[var(--rw-secondary-soft)]">{t.video3d.kicker}</p>
+          <h2 className="font-display text-sm sm:text-base font-semibold text-[var(--rw-text)] truncate">
             {t.video3d.title}
           </h2>
         </div>
@@ -74,22 +74,22 @@ export function RainwaterVisualVideo() {
         <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
           <div className="hidden sm:flex items-center gap-3">
             <span>
-              <span className="text-slate-400">{t.video3d.liveRainLabel}: </span>
-              <span className="font-mono-tabular font-semibold text-cyan-300">{rainDisplayPct}%</span>
+              <span className="text-[var(--rw-text-muted)]">{t.video3d.liveRainLabel}: </span>
+              <span className="font-mono-tabular font-semibold text-[var(--rw-accent-soft)]">{rainDisplayPct}%</span>
             </span>
             <span>
-              <span className="text-slate-400">{t.video3d.liveTankLabel}: </span>
-              <span className="font-mono-tabular font-semibold text-violet-300">{tankPctDisplay}%</span>
+              <span className="text-[var(--rw-text-muted)]">{t.video3d.liveTankLabel}: </span>
+              <span className="font-mono-tabular font-semibold text-[var(--rw-secondary-soft)]">{tankPctDisplay}%</span>
             </span>
           </div>
 
-          <label className="flex items-center gap-1.5 text-xs text-slate-300">
+          <label className="flex items-center gap-1.5 text-xs text-[var(--rw-text-body)]">
             <span className="sr-only">{t.scene3d.roofFinish}</span>
             <select
               aria-label={t.scene3d.roofFinish}
               value={roofMaterial}
               onChange={(e) => setRoofMaterial(e.target.value as RoofMaterialKey)}
-              className="rounded-md border border-slate-700 bg-[#0E1730] px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-400"
+              className="rounded-md border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-2.5 py-1 text-xs text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
             >
               {(Object.keys(ROOF_MATERIALS) as RoofMaterialKey[]).map((key) => (
                 <option key={key} value={key}>
@@ -102,7 +102,7 @@ export function RainwaterVisualVideo() {
       </div>
 
       {/* Unified 3D Cinema Viewport */}
-      <div className="relative flex-1 bg-[#060B18] min-h-[340px] sm:min-h-[390px]">
+      <div className="relative flex-1 bg-[var(--rw-canvas-alt)] min-h-[340px] sm:min-h-[390px]">
         <RainwiseScene
           roofMaterial={roofMaterial}
           rainIntensity={rainIntensity}
@@ -114,11 +114,11 @@ export function RainwaterVisualVideo() {
 
         {/* Synchronized Stage Subtitle Overlay */}
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
-          <div className="max-w-xl rounded-lg border border-slate-700/80 bg-[#060B18]/92 px-3.5 py-2 text-center shadow-xl">
-            <p className="text-[11px] font-semibold text-cyan-300">
+          <div className="max-w-xl rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-overlay)] px-3.5 py-2 text-center shadow-md">
+            <p className="text-[11px] font-semibold text-[var(--rw-accent-soft)]">
               {t.video3d.stagePrefix} {stageIdx + 1}/4 · {currentChapter.title}
             </p>
-            <p className="mt-0.5 text-xs leading-snug text-slate-100">
+            <p className="mt-0.5 text-xs leading-snug text-[var(--rw-text)]">
               {currentChapter.caption}
             </p>
           </div>
@@ -126,11 +126,11 @@ export function RainwaterVisualVideo() {
       </div>
 
       {/* Video Transport Controls & Timeline Scrubber */}
-      <div className="flex flex-wrap items-center gap-2.5 border-t border-slate-800 bg-[#091124] px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--rw-border)] bg-[var(--rw-surface-sub)] px-4 py-2.5">
         <button
           type="button"
           onClick={() => setIsPlaying((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--rw-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--rw-accent-ink)] transition-colors hover:bg-[var(--rw-accent-hover)] whitespace-nowrap shrink-0"
         >
           {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           {isPlaying ? t.video3d.pause : t.video3d.play}
@@ -139,14 +139,14 @@ export function RainwaterVisualVideo() {
         <button
           type="button"
           onClick={handleReplay}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0E1730] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/50 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--rw-text)] hover:border-[var(--rw-accent)] whitespace-nowrap shrink-0"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           {t.video3d.replay}
         </button>
 
         <div className="flex flex-1 items-center gap-2 min-w-[140px]">
-          <span className="font-mono-tabular text-[11px] text-slate-400 shrink-0">
+          <span className="font-mono-tabular text-[11px] text-[var(--rw-text-muted)] shrink-0">
             {formatTime(elapsedSec)}
           </span>
           <input
@@ -157,16 +157,17 @@ export function RainwaterVisualVideo() {
             step={0.1}
             value={elapsedSec}
             onChange={handleScrub}
-            className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+            style={{ accentColor: 'var(--rw-accent)' }}
+            className="w-full cursor-pointer h-1.5 bg-[var(--rw-track)] rounded-lg"
           />
-          <span className="font-mono-tabular text-[11px] text-slate-400 shrink-0">
+          <span className="font-mono-tabular text-[11px] text-[var(--rw-text-muted)] shrink-0">
             {formatTime(TOTAL_DURATION_SEC)}
           </span>
         </div>
       </div>
 
       {/* 4 Compact Stage Jump Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-slate-800/90 bg-[#0B1328] divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-[var(--rw-border)] bg-[var(--rw-surface-sub)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--rw-border)]">
         {t.video3d.chapters.map((chapter, idx) => {
           const active = idx === stageIdx;
           return (
@@ -176,8 +177,8 @@ export function RainwaterVisualVideo() {
               onClick={() => handleSelectStage(idx)}
               className={`px-3 py-2 text-left transition-colors ${
                 active
-                  ? 'bg-[#0E1730] text-cyan-300'
-                  : 'text-slate-400 hover:bg-[#0E1730]/60 hover:text-slate-200'
+                  ? 'bg-[var(--rw-surface)] text-[var(--rw-accent-soft)] font-semibold'
+                  : 'text-[var(--rw-text-muted)] hover:bg-[var(--rw-surface)] hover:text-[var(--rw-text)]'
               }`}
             >
               <span className="block text-[11px] font-semibold truncate">{chapter.title}</span>

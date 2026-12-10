@@ -16,6 +16,11 @@ import { ContactPage } from './pages/ContactPage';
 import { HomePage } from './pages/HomePage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { restoreSavedTheme } from './lib/theme';
+
+if (typeof window !== 'undefined') {
+  restoreSavedTheme();
+}
 
 function ScrollToHashOrTop() {
   const { pathname, hash } = useLocation();
@@ -35,6 +40,10 @@ function ScrollToHashOrTop() {
 }
 
 export default function App() {
+  useEffect(() => {
+    restoreSavedTheme();
+  }, []);
+
   return (
     <LanguageProvider>
       <AuthProvider>

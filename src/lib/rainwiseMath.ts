@@ -94,6 +94,18 @@ export class ValidationError extends Error {
   }
 }
 
+export interface YearlyRainfallPoint {
+  year: number;
+  annual_mm: number;
+}
+
+export interface YearlyBreakdownPoint {
+  year: number;
+  rainfall_mm: number;
+  gross_litres: number;
+  usable_litres: number;
+}
+
 export interface CalculationInput {
   location_name: string;
   latitude?: number | null;
@@ -108,6 +120,7 @@ export interface CalculationInput {
   household_demand_l_day: number;
   monthly_rainfall_mm?: number[];
   annual_rainfall_mm?: number;
+  yearly_rainfall_mm?: YearlyRainfallPoint[];
 }
 
 export interface MonthlyBreakdownPoint {
@@ -157,6 +170,9 @@ export interface CalculationResult {
   harvesting_method: string;
   indicative_cost: number;
   monthly_breakdown: MonthlyBreakdownPoint[];
+  yearly_breakdown?: YearlyBreakdownPoint[];
+  cumulative_rainfall_all_years_mm?: number;
+  cumulative_usable_all_years_l?: number;
   material_comparison: MaterialComparisonRow[];
   assumptions: {
     formula: string;
@@ -305,6 +321,31 @@ export function validateAndCalculate(input: CalculationInput): CalculationResult
     };
   });
 
+  const yearlyBreakdown: YearlyBreakdownPoint[] | undefined = Array.isArray(input.yearly_rainfall_mm)
+    ? input.yearly_rainfall_mm
+        .filter((y) => y && Number.isInteger(Number(y.year)) && Number.isFinite(Number(y.annual_mm)))
+        .map((y) => {
+          const rMm = round2(Math.max(0, Number(y.annual_mm)));
+          const yGross = round2(roofArea * rMm * runoffCoeff);
+          const yUsable = round2(yGross * (1 - systemLossRate));
+          return {
+            year: Number(y.year),
+            rainfall_mm: rMm,
+            gross_litres: yGross,
+            usable_litres: yUsable,
+          };
+        })
+    : undefined;
+
+  const cumulativeRainAllYears =
+    yearlyBreakdown && yearlyBreakdown.length > 0
+      ? round2(yearlyBreakdown.reduce((sum, item) => sum + item.rainfall_mm, 0))
+      : undefined;
+  const cumulativeUsableAllYears =
+    yearlyBreakdown && yearlyBreakdown.length > 0
+      ? round2(yearlyBreakdown.reduce((sum, item) => sum + item.usable_litres, 0))
+      : undefined;
+
   return {
     location_name: locationName,
     latitude: input.latitude ?? null,
@@ -335,6 +376,9 @@ export function validateAndCalculate(input: CalculationInput): CalculationResult
     harvesting_method: harvestingMethod,
     indicative_cost: indicativeCost,
     monthly_breakdown: monthlyBreakdown,
+    yearly_breakdown: yearlyBreakdown,
+    cumulative_rainfall_all_years_mm: cumulativeRainAllYears,
+    cumulative_usable_all_years_l: cumulativeUsableAllYears,
     material_comparison: materialComparison,
     assumptions: {
       formula: 'Gross Collection (L) = Roof Area (m²) × Rainfall (mm) × Runoff Coefficient',

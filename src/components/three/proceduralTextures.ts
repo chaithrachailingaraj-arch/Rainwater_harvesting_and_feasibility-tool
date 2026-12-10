@@ -73,8 +73,8 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
-    grad.addColorStop(0, 'rgba(2, 6, 23, 0.72)');
-    grad.addColorStop(0.55, 'rgba(2, 6, 23, 0.32)');
+    grad.addColorStop(0, 'rgba(2, 6, 23, 0.42)');
+    grad.addColorStop(0.55, 'rgba(2, 6, 23, 0.18)');
     grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
@@ -84,15 +84,19 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createCourtyardGridTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+export function createCourtyardGridTexture(
+  maxAnisotropy = 4,
+  fillColor = '#E2E8F0',
+  gridColor = 'rgba(15, 23, 42, 0.12)',
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = fillColor;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.strokeStyle = gridColor;
     ctx.lineWidth = 1;
     for (let i = 0; i <= 256; i += 32) {
       ctx.beginPath();

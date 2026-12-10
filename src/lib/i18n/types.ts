@@ -292,6 +292,15 @@ export interface TranslationDict {
     estimateRoofImage: string;
     estimatingRoof: string;
     estimateSuccess: string;
+    chartYearlyTitle: string;
+    allYearsTotalRain: string;
+    allYearsTotalWater: string;
+    yearCol: string;
+    rainCol: string;
+    usableWaterCol: string;
+    showAllYearsBtn: string;
+    hideAllYearsBtn: string;
+    ipLocationNote: string;
   };
   dashboard: {
     kickerPrefix: string;
@@ -331,6 +340,11 @@ export interface TranslationDict {
     usableSuffix: string;
     tankSuffix: string;
     openSnapshot: string;
+    themeTitle: string;
+    themeSubtitle: string;
+    themeLightLabel: string;
+    themeDarkLabel: string;
+    themeActiveLabel: string;
   };
   maintenance: {
     pageKicker: string;
@@ -445,5 +459,15 @@ export interface TranslationDict {
     youLabel: string;
     assistantLabel: string;
     close: string;
+    readyHint: string;
+    speaking: string;
+    thinking: string;
+    transcribing: string;
+    voiceActive: string;
+    voiceMuted: string;
+    tapToSpeak: string;
+    stopAndSend: string;
+    micDenied: string;
+    noSpeechHeard: string;
   };
 }

@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { ROOF_MATERIALS, type RoofMaterialKey } from '../../lib/rainwiseMath';
 import { useLanguage } from '../../context/LanguageContext';
+import { useThemePalette, type ThemeRuntimePalette } from '../../lib/theme';
 import {
   createContactShadowTexture,
   createCourtyardGridTexture,
@@ -146,10 +147,12 @@ function RainParticles({
   intensity,
   isSoftwareGl,
   reducedMotion,
+  rainColor,
 }: {
   intensity: number;
   isSoftwareGl: boolean;
   reducedMotion: boolean;
+  rainColor: string;
 }) {
   const count = isSoftwareGl ? 110 : 240;
   const meshRef = useRef<THREE.InstancedMesh>(null);
@@ -207,7 +210,7 @@ function RainParticles({
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, count]} frustumCulled={false}>
       <cylinderGeometry args={[0.011, 0.011, 0.24, 5]} />
-      <meshBasicMaterial color="#67e8f9" transparent opacity={0.35 + intensity * 0.35} depthWrite={false} />
+      <meshBasicMaterial color={rainColor} transparent opacity={0.42 + intensity * 0.35} depthWrite={false} />
     </instancedMesh>
   );
 }
@@ -218,12 +221,14 @@ function CatchmentArchitecture({
   roofLengthM,
   roofWidthM,
   reducedMotion,
+  palette,
 }: {
   roofMaterial: RoofMaterialKey;
   tankFillRatio: number;
   roofLengthM: number;
   roofWidthM: number;
   reducedMotion: boolean;
+  palette: ThemeRuntimePalette;
 }) {
   const { gl } = useThree();
   const maxAniso = useMemo(() => Math.min(gl.capabilities.getMaxAnisotropy(), 8), [gl]);
@@ -238,7 +243,10 @@ function CatchmentArchitecture({
     [roofMaterial, maxAniso],
   );
   const shadowTex = useMemo(() => createContactShadowTexture(), []);
-  const gridTex = useMemo(() => createCourtyardGridTexture(maxAniso), [maxAniso]);
+  const gridTex = useMemo(
+    () => createCourtyardGridTexture(maxAniso, palette.sceneGroundFill, palette.sceneGroundGrid),
+    [maxAniso, palette.sceneGroundFill, palette.sceneGroundGrid],
+  );
 
   useEffect(() => {
     return () => {
@@ -248,17 +256,20 @@ function CatchmentArchitecture({
 
   useEffect(() => {
     return () => {
-      shadowTex.dispose();
       gridTex.dispose();
     };
-  }, [shadowTex, gridTex]);
+  }, [gridTex]);
 
-  // Normalize building footprint subtly within scene bounds based on user's roof aspect
+  useEffect(() => {
+    return () => {
+      shadowTex.dispose();
+    };
+  }, [shadowTex]);
+
   const aspect = THREE.MathUtils.clamp(roofLengthM / Math.max(roofWidthM, 1), 0.75, 1.45);
   const houseWidth = 2.8 * aspect;
   const houseDepth = 2.5;
 
-  // LatheGeometry for ribbed storage cistern shell (bottom-center pivot at y=0)
   const tankShellGeometry = useMemo(() => {
     const pts: THREE.Vector2[] = [
       new THREE.Vector2(0.01, 0.0),
@@ -283,7 +294,6 @@ function CatchmentArchitecture({
     return geo;
   }, []);
 
-  // TubeGeometry for gutter-to-first-flush-to-cistern pipe network
   const pipeGeometry = useMemo(() => {
     const xEdge = houseWidth / 2 + 0.16;
     const curve = new THREE.CatmullRomCurve3([
@@ -303,7 +313,6 @@ function CatchmentArchitecture({
     };
   }, [tankShellGeometry, pipeGeometry]);
 
-  // Smoothly damp internal cistern water height & subtle surface wave
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const targetScaleY = THREE.MathUtils.clamp(tankFillRatio, 0.06, 0.94);
@@ -314,12 +323,11 @@ function CatchmentArchitecture({
         ? targetScaleY
         : THREE.MathUtils.damp(curr, targetScaleY, 4.2, dt);
       waterMeshRef.current.scale.y = next;
-      // Water cylinder base sits at tank floor y=0.06 with unit height 1.62
       waterMeshRef.current.position.y = 0.06 + (1.62 * next) / 2;
     }
 
     if (waterGlowRef.current) {
-      waterGlowRef.current.intensity = 1.1 + targetScaleY * 1.4;
+      waterGlowRef.current.intensity = (palette.isDark ? 1.1 : 0.4) + targetScaleY * 1.1;
     }
 
     if (flowPulseRef.current && !reducedMotion) {
@@ -333,7 +341,6 @@ function CatchmentArchitecture({
   const halfW = houseWidth / 2 + roofOverhang;
   const halfD = houseDepth / 2 + roofOverhang;
 
-  // Extruded gable roof profile
   const roofPrismGeo = useMemo(() => {
     const shape = new THREE.Shape();
     shape.moveTo(-halfW, 0);
@@ -371,13 +378,13 @@ function CatchmentArchitecture({
       {/* Contact Shadow Grounding under Pavilion & Cistern */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.6, 0.005, 0]}>
         <planeGeometry args={[8.5, 6.2]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.62} />
+        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={palette.isDark ? 0.62 : 0.45} />
       </mesh>
 
-      {/* Foundation Plinth (bottom-center flush at y=0) */}
+      {/* Foundation Plinth */}
       <mesh position={[-0.35, 0.08, 0]} castShadow receiveShadow>
         <boxGeometry args={[houseWidth + 0.5, 0.16, houseDepth + 0.5]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.88} metalness={0.08} />
+        <meshStandardMaterial color={palette.scenePlinth} roughness={0.88} metalness={0.08} />
       </mesh>
 
       {/* Main Architectural Pavilion Body */}
@@ -385,24 +392,24 @@ function CatchmentArchitecture({
         {/* Primary Walls */}
         <mesh position={[0, 0.98, 0]} castShadow receiveShadow>
           <boxGeometry args={[houseWidth, 1.96, houseDepth]} />
-          <meshStandardMaterial color="#162038" roughness={0.78} metalness={0.08} />
+          <meshStandardMaterial color={palette.sceneWall} roughness={0.78} metalness={0.05} />
         </mesh>
 
-        {/* Architectural Timber/Bronze Accent Vertical Louvers */}
+        {/* Architectural Accent Vertical Louvers */}
         {[-0.85, -0.55, 0.55, 0.85].map((xOff, idx) => (
           <mesh key={idx} position={[xOff, 0.98, houseDepth / 2 + 0.03]} castShadow>
             <boxGeometry args={[0.07, 1.72, 0.06]} />
-            <meshStandardMaterial color="#334155" roughness={0.48} metalness={0.45} />
+            <meshStandardMaterial color={palette.sceneLouver} roughness={0.48} metalness={0.45} />
           </mesh>
         ))}
 
-        {/* Front Recessed Glazed Window with Warm Aqua-Violet Interior */}
+        {/* Front Recessed Glazed Window */}
         <mesh position={[0, 1.0, houseDepth / 2 + 0.015]}>
           <boxGeometry args={[0.92, 1.18, 0.04]} />
           <meshPhysicalMaterial
             color="#38bdf8"
-            emissive="#1e1b4b"
-            emissiveIntensity={0.65}
+            emissive={palette.isDark ? '#1e1b4b' : '#0284c7'}
+            emissiveIntensity={palette.isDark ? 0.65 : 0.2}
             roughness={0.12}
             metalness={0.1}
             clearcoat={1.0}
@@ -434,7 +441,7 @@ function CatchmentArchitecture({
           <meshStandardMaterial color="#94a3b8" roughness={0.28} metalness={0.82} />
         </mesh>
 
-        {/* Eaves Catchment Gutter (Right Edge feeding downspouts) */}
+        {/* Eaves Catchment Gutter */}
         <mesh position={[halfW - 0.04, 1.93, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
           <cylinderGeometry args={[0.075, 0.075, halfD * 2 + 0.04, 14, 1, false, 0, Math.PI]} />
           <meshStandardMaterial color="#cbd5e1" roughness={0.28} metalness={0.85} side={THREE.DoubleSide} />
@@ -443,69 +450,65 @@ function CatchmentArchitecture({
 
       {/* Downspout & First-Flush Diverter Assembly */}
       <group>
-        {/* Curved Conduit Pipe from Gutter to Cistern Inlet */}
         <mesh geometry={pipeGeometry} castShadow>
           <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.78} />
         </mesh>
 
-        {/* Vertical First-Flush Diverter Standpipe */}
         <mesh position={[houseWidth / 2 - 0.12, 0.84, 0.96]} castShadow>
           <cylinderGeometry args={[0.075, 0.075, 1.28, 16]} />
-          <meshStandardMaterial color="#334155" roughness={0.42} metalness={0.55} />
+          <meshStandardMaterial color={palette.sceneLouver} roughness={0.42} metalness={0.55} />
         </mesh>
 
-        {/* First-Flush Brass Valve Collar & Cleanout Cap */}
         <mesh position={[houseWidth / 2 - 0.12, 0.24, 0.96]} castShadow>
           <cylinderGeometry args={[0.095, 0.095, 0.12, 16]} />
           <meshStandardMaterial color="#d97706" roughness={0.28} metalness={0.88} />
         </mesh>
 
-        {/* Floating Indicator Ring inside Diverter */}
         <mesh ref={flowPulseRef} position={[houseWidth / 2 - 0.12, 1.12, 0.96]}>
           <torusGeometry args={[0.085, 0.015, 8, 20]} />
-          <meshStandardMaterial color="#22d3ee" emissive="#06b6d4" emissiveIntensity={0.8} roughness={0.2} />
+          <meshStandardMaterial
+            color={palette.sceneWater}
+            emissive={palette.sceneWaterEmissive}
+            emissiveIntensity={0.65}
+            roughness={0.2}
+          />
         </mesh>
       </group>
 
-      {/* Storage Cistern Tank Assembly (grounded on concrete pad at x=2.55) */}
+      {/* Storage Cistern Tank Assembly */}
       <group position={[2.55, 0, 0]}>
-        {/* Tank Concrete Support Pad */}
         <mesh position={[0, 0.03, 0]} receiveShadow castShadow>
           <cylinderGeometry args={[1.02, 1.06, 0.06, 32]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.9} metalness={0.05} />
+          <meshStandardMaterial color={palette.scenePlinth} roughness={0.9} metalness={0.05} />
         </mesh>
 
-        {/* Dynamic Luminous Water Column Inside Translucent Cistern */}
         <mesh ref={waterMeshRef} position={[0, 0.87, 0]}>
           <cylinderGeometry args={[0.78, 0.78, 1.62, 28]} />
           <meshPhysicalMaterial
-            color="#06b6d4"
-            emissive="#0891b2"
-            emissiveIntensity={0.42}
+            color={palette.sceneWater}
+            emissive={palette.sceneWaterEmissive}
+            emissiveIntensity={palette.isDark ? 0.42 : 0.2}
             roughness={0.14}
             metalness={0.05}
             transparent
-            opacity={0.78}
+            opacity={0.82}
           />
         </mesh>
 
-        {/* Inner Aqua-Violet Illumination */}
-        <pointLight ref={waterGlowRef} position={[0, 0.9, 0]} color="#22d3ee" distance={4.5} intensity={1.6} />
+        <pointLight ref={waterGlowRef} position={[0, 0.9, 0]} color={palette.sceneWater} distance={4.5} intensity={1.2} />
 
-        {/* Outer Translucent Ribbed Cistern Shell */}
         <mesh position={[0, 0.06, 0]} geometry={tankShellGeometry} renderOrder={2} castShadow>
           <meshPhysicalMaterial
-            color="#cbd5e1"
+            color={palette.isDark ? '#cbd5e1' : '#f8fafc'}
             roughness={0.24}
             metalness={0.12}
             clearcoat={0.85}
             transparent
-            opacity={0.34}
+            opacity={palette.isDark ? 0.34 : 0.42}
             depthWrite={false}
           />
         </mesh>
 
-        {/* Stainless Reinforcement Hoops */}
         {[0.58, 1.11, 1.68].map((yPos, idx) => (
           <mesh key={idx} position={[0, yPos, 0]} rotation={[Math.PI / 2, 0, 0]}>
             <torusGeometry args={[0.885, 0.018, 10, 36]} />
@@ -513,16 +516,14 @@ function CatchmentArchitecture({
           </mesh>
         ))}
 
-        {/* Inlet Mesh Strainer Dome */}
         <mesh position={[0, 2.18, 0]} castShadow>
           <cylinderGeometry args={[0.35, 0.35, 0.08, 24]} />
-          <meshStandardMaterial color="#7c3aed" roughness={0.38} metalness={0.65} />
+          <meshStandardMaterial color={palette.sceneStrainer} roughness={0.38} metalness={0.65} />
         </mesh>
 
-        {/* External Sight-Gauge Tube & Brass Spigot */}
         <mesh position={[0.91, 0.92, 0.15]}>
           <cylinderGeometry args={[0.025, 0.025, 1.5, 10]} />
-          <meshStandardMaterial color="#38bdf8" transparent opacity={0.65} roughness={0.15} />
+          <meshStandardMaterial color={palette.sceneWater} transparent opacity={0.75} roughness={0.15} />
         </mesh>
         <mesh position={[0, 0.25, 0.91]} rotation={[Math.PI / 2, 0, 0]} castShadow>
           <cylinderGeometry args={[0.04, 0.04, 0.18, 12]} />
@@ -536,14 +537,19 @@ function CatchmentArchitecture({
 function StaticSvgFallback({
   roofMaterial,
   tankFillRatio,
+  palette,
 }: {
   roofMaterial: RoofMaterialKey;
   tankFillRatio: number;
+  palette: ThemeRuntimePalette;
 }) {
   const mat = ROOF_MATERIALS[roofMaterial] || ROOF_MATERIALS.metal_sheet;
   const fillPct = Math.round(THREE.MathUtils.clamp(tankFillRatio, 0.08, 0.95) * 100);
   return (
-    <div className="relative flex h-full w-full items-center justify-center bg-[#060B18] p-6">
+    <div
+      className="relative flex h-full w-full items-center justify-center p-6"
+      style={{ backgroundColor: palette.sceneBg }}
+    >
       <svg
         viewBox="0 0 640 360"
         className="h-full max-h-[340px] w-full max-w-[600px]"
@@ -552,21 +558,50 @@ function StaticSvgFallback({
       >
         <defs>
           <linearGradient id="tankWaterGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#6D28D9" stopOpacity="0.85" />
+            <stop offset="0%" stopColor={palette.chartBarPrimary} stopOpacity="0.88" />
+            <stop offset="100%" stopColor={palette.chartBarSecondary} stopOpacity="0.88" />
           </linearGradient>
         </defs>
-        <rect x="20" y="310" width="600" height="8" rx="4" fill="#1E293B" />
-        {/* House structure */}
-        <rect x="90" y="155" width="210" height="155" rx="4" fill="#0F172A" stroke="#334155" strokeWidth="2" />
-        <rect x="160" y="195" width="70" height="75" rx="3" fill="#1E293B" stroke="#22D3EE" strokeOpacity="0.5" />
-        {/* Pitched Roof */}
-        <polygon points="70,160 195,88 320,160" fill={mat.colorHex} stroke="#94A3B8" strokeWidth="2" />
-        {/* Gutter & First-Flush Pipe */}
-        <path d="M 316 160 L 348 160 L 348 255 M 348 188 L 430 188 L 430 158" fill="none" stroke="#94A3B8" strokeWidth="6" strokeLinecap="round" />
+        <rect x="20" y="310" width="600" height="8" rx="4" fill={palette.scenePlinth} />
+        <rect
+          x="90"
+          y="155"
+          width="210"
+          height="155"
+          rx="4"
+          fill={palette.sceneSvgCard}
+          stroke={palette.sceneSvgStroke}
+          strokeWidth="2"
+        />
+        <rect
+          x="160"
+          y="195"
+          width="70"
+          height="75"
+          rx="3"
+          fill={palette.sceneBg}
+          stroke={palette.chartBarPrimary}
+          strokeOpacity="0.65"
+        />
+        <polygon points="70,160 195,88 320,160" fill={mat.colorHex} stroke={palette.sceneSvgStroke} strokeWidth="2" />
+        <path
+          d="M 316 160 L 348 160 L 348 255 M 348 188 L 430 188 L 430 158"
+          fill="none"
+          stroke={palette.sceneSvgStroke}
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
         <circle cx="348" cy="255" r="8" fill="#D97706" />
-        {/* Cistern Tank */}
-        <rect x="415" y="150" width="125" height="160" rx="14" fill="#0E1730" stroke="#64748B" strokeWidth="2.5" />
+        <rect
+          x="415"
+          y="150"
+          width="125"
+          height="160"
+          rx="14"
+          fill={palette.sceneSvgCard}
+          stroke={palette.sceneSvgStroke}
+          strokeWidth="2.5"
+        />
         <rect
           x="420"
           y={155 + (150 * (100 - fillPct)) / 100}
@@ -575,10 +610,10 @@ function StaticSvgFallback({
           rx="10"
           fill="url(#tankWaterGrad)"
         />
-        <text x="195" y="140" textAnchor="middle" fill="#E2E8F0" fontSize="12" fontFamily="Plus Jakarta Sans">
+        <text x="195" y="140" textAnchor="middle" fill={palette.sceneSvgText} fontSize="12" fontFamily="Plus Jakarta Sans">
           {mat.label} ({Math.round(mat.runoff_coefficient * 100)}% runoff)
         </text>
-        <text x="477" y="138" textAnchor="middle" fill="#67E8F9" fontSize="12" fontFamily="JetBrains Mono">
+        <text x="477" y="138" textAnchor="middle" fill={palette.chartBarPrimary} fontSize="12" fontFamily="JetBrains Mono">
           Cistern {fillPct}%
         </text>
       </svg>
@@ -598,6 +633,7 @@ export function RainwiseScene({
   className = '',
 }: RainwiseSceneProps) {
   const { t } = useLanguage();
+  const palette = useThemePalette();
   const [preset, setPreset] = useState<CameraPreset>(controlledPreset ?? 'overview');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
@@ -626,10 +662,13 @@ export function RainwiseScene({
 
   if (!webglAvailable || contextLost) {
     return (
-      <div className={`relative overflow-hidden rounded-xl border border-slate-800/80 bg-[#060B18] ${className}`}>
-        <StaticSvgFallback roofMaterial={roofMaterial} tankFillRatio={tankFillRatio} />
+      <div
+        className={`relative overflow-hidden rounded-xl border border-[var(--rw-border)] ${className}`}
+        style={{ backgroundColor: palette.sceneBg }}
+      >
+        <StaticSvgFallback roofMaterial={roofMaterial} tankFillRatio={tankFillRatio} palette={palette} />
         {contextLost && (
-          <div className="absolute bottom-3 left-3 rounded-lg bg-[#0E1730] px-3 py-1.5 text-xs text-slate-300 border border-slate-700/80">
+          <div className="absolute bottom-3 left-3 rounded-lg bg-[var(--rw-overlay)] px-3 py-1.5 text-xs text-[var(--rw-text)] border border-[var(--rw-border-strong)]">
             {t.scene3d.fallbackNotice}
           </div>
         )}
@@ -638,7 +677,10 @@ export function RainwiseScene({
   }
 
   return (
-    <div className={`relative overflow-hidden rounded-xl border border-slate-800/80 bg-[#060B18] ${className}`}>
+    <div
+      className={`relative overflow-hidden rounded-xl border border-[var(--rw-border)] ${className}`}
+      style={{ backgroundColor: palette.sceneBg }}
+    >
       <Canvas
         shadows={!isSoftwareGl}
         dpr={isSoftwareGl ? 1 : [1, 2]}
@@ -646,7 +688,7 @@ export function RainwiseScene({
           antialias: !isSoftwareGl,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.1,
+          toneMappingExposure: palette.isDark ? 1.1 : 1.0,
         }}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 80 }}
         onCreated={({ gl }) => {
@@ -661,16 +703,16 @@ export function RainwiseScene({
           });
         }}
       >
-        <color attach="background" args={['#060B18']} />
-        <fogExp2 attach="fog" args={['#060B18', 0.042]} />
+        <color attach="background" args={[palette.sceneBg]} />
+        <fogExp2 attach="fog" args={[palette.sceneFog, palette.isDark ? 0.042 : 0.028]} />
 
         <StudioEnvironmentSetup />
 
         {/* 3-Point Studio & Atmospheric Lighting */}
-        <hemisphereLight args={['#67e8f9', '#0f172a', 0.75]} />
+        <hemisphereLight args={[palette.sceneHemiSky, palette.sceneHemiGround, palette.isDark ? 0.75 : 1.05]} />
         <directionalLight
           position={[6, 9, 5]}
-          intensity={1.65}
+          intensity={palette.isDark ? 1.65 : 1.4}
           color="#fff7ed"
           castShadow={!isSoftwareGl}
           shadow-mapSize-width={1024}
@@ -682,7 +724,7 @@ export function RainwiseScene({
           shadow-bias={-0.0005}
           shadow-normalBias={0.02}
         />
-        <directionalLight position={[-5, 4, -6]} intensity={0.85} color="#8b5cf6" />
+        <directionalLight position={[-5, 4, -6]} intensity={0.75} color={palette.sceneFillLight} />
 
         <CatchmentArchitecture
           roofMaterial={roofMaterial}
@@ -690,12 +732,14 @@ export function RainwiseScene({
           roofLengthM={roofLengthM}
           roofWidthM={roofWidthM}
           reducedMotion={reducedMotion}
+          palette={palette}
         />
 
         <RainParticles
           intensity={rainIntensity}
           isSoftwareGl={isSoftwareGl}
           reducedMotion={reducedMotion}
+          rainColor={palette.sceneRain}
         />
 
         <OrbitControls
@@ -722,19 +766,19 @@ export function RainwiseScene({
         />
       </Canvas>
 
-      {/* Collapsible Bottom Control Dock (solid surface, zero backdrop-blur over WebGL) */}
+      {/* Collapsible Bottom Control Dock */}
       {showControlsDock && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-col items-center px-3">
           <button
             type="button"
             onClick={() => setDockCollapsed((v) => !v)}
-            className="pointer-events-auto mb-1.5 rounded-md border border-slate-700/80 bg-[#0B1328]/95 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-cyan-400/60 hover:text-cyan-200 whitespace-nowrap"
+            className="pointer-events-auto mb-1.5 rounded-md border border-[var(--rw-border-strong)] bg-[var(--rw-overlay)] px-2.5 py-1 text-[11px] font-medium text-[var(--rw-text)] transition-colors hover:border-[var(--rw-accent)] hover:text-[var(--rw-accent-soft)] whitespace-nowrap"
           >
             {dockCollapsed ? t.scene3d.showControls : t.scene3d.hideControls}
           </button>
 
           {!dockCollapsed && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-[#0B1328]/95 px-3 py-2 shadow-xl max-w-[94%]">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--rw-border-strong)] bg-[var(--rw-overlay)] px-3 py-2 shadow-xl max-w-[94%]">
               <div className="flex items-center gap-1" role="group" aria-label="3D Camera Viewpoints">
                 {(Object.keys(CAMERA_PRESETS) as CameraPreset[]).map((key) => (
                   <button
@@ -743,8 +787,8 @@ export function RainwiseScene({
                     onClick={() => setPreset(key)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       preset === key
-                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
-                        : 'text-slate-300 hover:bg-slate-800/80 border border-transparent'
+                        ? 'bg-[var(--rw-accent-tint)] text-[var(--rw-accent-soft)] border border-[var(--rw-accent-border)] font-semibold'
+                        : 'text-[var(--rw-text-body)] hover:bg-[var(--rw-surface-sub)] border border-transparent'
                     }`}
                   >
                     {t.scene3d.presets[key]}
@@ -754,13 +798,13 @@ export function RainwiseScene({
 
               {onRoofMaterialChange && (
                 <>
-                  <span className="h-4 w-px bg-slate-700/80" aria-hidden="true" />
-                  <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <span className="h-4 w-px bg-[var(--rw-border-strong)]" aria-hidden="true" />
+                  <label className="flex items-center gap-2 text-xs text-[var(--rw-text-body)]">
                     <span className="whitespace-nowrap">{t.scene3d.roofFinish}</span>
                     <select
                       value={roofMaterial}
                       onChange={(e) => onRoofMaterialChange(e.target.value as RoofMaterialKey)}
-                      className="rounded-md border border-slate-700 bg-[#0F1936] px-2 py-1 text-xs text-slate-100 focus:border-cyan-400"
+                      className="rounded-md border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-2 py-1 text-xs text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
                     >
                       {(Object.keys(ROOF_MATERIALS) as RoofMaterialKey[]).map((key) => (
                         <option key={key} value={key}>

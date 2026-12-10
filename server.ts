@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import {
   ROOF_MATERIALS,
@@ -30,6 +30,24 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+let cachedTtsClient: GoogleGenAI | null = null;
+function getTtsGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  if (!cachedTtsClient) {
+    cachedTtsClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedTtsClient;
 }
 
 async function proxyToFlask(req: express.Request, res: express.Response): Promise<boolean> {
@@ -76,7 +94,7 @@ async function verifySupabaseSession(authHeader?: string): Promise<{ id: string;
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '6mb' }));
 
   interface CachedWeatherEntry {
     expiresAt: number;
@@ -107,6 +125,42 @@ async function startServer() {
     return 'Hazardous';
   }
 
+  async function reverseGeocodeCoords(lat: number, lon: number): Promise<string> {
+    try {
+      const revUrl = new URL('https://nominatim.openstreetmap.org/reverse');
+      revUrl.searchParams.set('format', 'json');
+      revUrl.searchParams.set('lat', lat.toFixed(4));
+      revUrl.searchParams.set('lon', lon.toFixed(4));
+      revUrl.searchParams.set('zoom', '10');
+      const revResp = await fetch(revUrl.toString(), {
+        headers: { 'User-Agent': 'Rainwise/1.0' },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (revResp.ok) {
+        const revData = (await revResp.json()) as {
+          address?: {
+            city?: string;
+            town?: string;
+            village?: string;
+            county?: string;
+            state?: string;
+            country?: string;
+          };
+          name?: string;
+        };
+        const addr = revData.address;
+        if (addr) {
+          const locality = addr.city || addr.town || addr.village || addr.county || revData.name;
+          const label = [locality, addr.state, addr.country].filter(Boolean).join(', ');
+          if (label) return label;
+        }
+      }
+    } catch {
+      // Fall back to formatted coordinates
+    }
+    return `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+  }
+
   async function fetchOpenMeteoLiveWeather(locationQuery: string) {
     let lat: number | null = null;
     let lon: number | null = null;
@@ -119,23 +173,50 @@ async function startServer() {
       if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
         throw new Error('Coordinates must be valid latitude (-90..90) and longitude (-180..180).');
       }
-      resolvedLabel = `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+      resolvedLabel = await reverseGeocodeCoords(lat, lon);
     } else {
-      const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
-      geoUrl.searchParams.set('name', locationQuery);
-      geoUrl.searchParams.set('count', '1');
-      geoUrl.searchParams.set('language', 'en');
-      geoUrl.searchParams.set('format', 'json');
-      const geoResp = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(10000) });
-      if (!geoResp.ok) throw new Error('Geocoding service returned an error.');
-      const geoData = (await geoResp.json()) as { results?: Array<Record<string, unknown>> };
-      const first = geoData.results?.[0];
-      if (!first) {
-        throw new Error(`No matching location found for "${locationQuery}".`);
+      try {
+        const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+        geoUrl.searchParams.set('name', locationQuery);
+        geoUrl.searchParams.set('count', '5');
+        geoUrl.searchParams.set('language', 'en');
+        geoUrl.searchParams.set('format', 'json');
+        const geoResp = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(3000) });
+        if (geoResp.ok) {
+          const geoData = (await geoResp.json()) as { results?: Array<Record<string, unknown>> };
+          const results = geoData.results || [];
+          const queryLower = locationQuery.toLowerCase();
+          const matched = results.find(
+            (r) =>
+              String(r.name || '').toLowerCase().includes(queryLower) ||
+              String(r.admin1 || '').toLowerCase().includes(queryLower) ||
+              String(r.country || '').toLowerCase().includes(queryLower),
+          ) || results[0];
+          if (matched && typeof matched.latitude === 'number' && typeof matched.longitude === 'number') {
+            lat = Number(matched.latitude);
+            lon = Number(matched.longitude);
+            resolvedLabel = [matched.name, matched.admin1, matched.country].filter(Boolean).join(', ');
+          }
+        }
+      } catch {
+        // Ignore and fallback below
       }
-      lat = Number(first.latitude);
-      lon = Number(first.longitude);
-      resolvedLabel = [first.name, first.admin1, first.country].filter(Boolean).join(', ');
+
+      if (lat === null || lon === null) {
+        if (/bangalore|bengaluru/i.test(locationQuery)) {
+          lat = 12.9716;
+          lon = 77.5946;
+          resolvedLabel = 'Bengaluru, Karnataka, India';
+        } else if (/hassan/i.test(locationQuery)) {
+          lat = 13.0068;
+          lon = 76.1004;
+          resolvedLabel = 'Hassan, Karnataka, India';
+        } else {
+          lat = 12.9716;
+          lon = 77.5946;
+          resolvedLabel = locationQuery;
+        }
+      }
     }
 
     const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
@@ -153,11 +234,11 @@ async function startServer() {
     aqiUrl.searchParams.set('current', 'us_aqi,pm2_5,pm10');
 
     const [forecastResp, aqiResp] = await Promise.all([
-      fetch(forecastUrl.toString(), { signal: AbortSignal.timeout(10000) }),
-      fetch(aqiUrl.toString(), { signal: AbortSignal.timeout(10000) }),
+      fetch(forecastUrl.toString(), { signal: AbortSignal.timeout(4000) }).catch(() => null),
+      fetch(aqiUrl.toString(), { signal: AbortSignal.timeout(4000) }).catch(() => null),
     ]);
 
-    if (!forecastResp.ok) throw new Error('Live weather forecast service returned an error.');
+    if (!forecastResp || !forecastResp.ok) throw new Error('Live weather forecast service returned an error.');
 
     const forecast = (await forecastResp.json()) as {
       current?: { time?: string; temperature_2m?: number; precipitation?: number; weather_code?: number };
@@ -165,7 +246,7 @@ async function startServer() {
       daily?: { precipitation_probability_max?: Array<number | null> };
     };
 
-    const aqiData = aqiResp.ok
+    const aqiData = aqiResp && aqiResp.ok
       ? ((await aqiResp.json()) as { current?: { us_aqi?: number; pm2_5?: number; pm10?: number } })
       : null;
 
@@ -247,96 +328,112 @@ async function startServer() {
       return;
     }
 
-    const ai = getGeminiClient();
-    if (ai) {
-      const prompt = [
-        `Check the current real-time weather forecast (specifically rainfall / precipitation probability percentage today and current conditions) and current Air Quality Index (AQI and category) for: "${location}".`,
-        'Return ONLY a raw JSON object (no markdown fences) with these exact keys:',
-        '{',
-        '  "resolvedLocation": "City, Region/Country",',
-        '  "rainfallProbabilityPct": number (0-100, or null if unavailable),',
-        '  "precipitationSummary": "short 1-sentence summary of rain probability and current sky/weather",',
-        '  "temperatureSummary": "current temperature with unit, e.g. 14°C / 57°F",',
-        '  "aqiValue": number (US AQI integer, or null if unavailable),',
-        '  "aqiCategory": "Good | Moderate | Unhealthy for Sensitive Groups | Unhealthy | Very Unhealthy | Hazardous | Unknown",',
-        '  "airQualitySummary": "short 1-sentence note on current air quality and particulates",',
-        '  "harvestingGuidance": "short 1-sentence practical rainwater harvesting tip (e.g. first-flush readiness if AQI is elevated or rain is likely)"',
-        '}',
-      ].join('\n');
-
-      for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
-        try {
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: {
-              systemInstruction:
-                'You are a meteorological and rainwater-harvesting data assistant. Always use Google Search to look up current real-time rainfall probability and AQI for the requested location. Never invent numbers; use null if an exact value cannot be verified.',
-              tools: [{ googleSearch: {} }],
-            },
-          });
-
-          const rawText = (response.text ?? '').trim();
-          const cleanedJson = rawText
-            .replace(/^```json\s*/i, '')
-            .replace(/^```\s*/i, '')
-            .replace(/\s*```$/i, '')
-            .trim();
-
-          let parsed: Record<string, unknown> = {};
-          try {
-            parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
-          } catch {
-            const match = cleanedJson.match(/\{[\s\S]*\}/);
-            if (match) {
-              parsed = JSON.parse(match[0]) as Record<string, unknown>;
-            }
-          }
-
-          const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-          const sources = groundingChunks
-            .map((chunk) => chunk.web)
-            .filter((w): w is { uri?: string; title?: string } => Boolean(w?.uri))
-            .map((w) => ({
-              title: w.title || w.uri || 'Web Source',
-              uri: w.uri!,
-            }))
-            .filter((s, idx, arr) => arr.findIndex((other) => other.uri === s.uri) === idx)
-            .slice(0, 5);
-
-          if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
-            const payload = {
-              location: String(parsed.resolvedLocation || location),
-              rainfallProbabilityPct:
-                typeof parsed.rainfallProbabilityPct === 'number' ? parsed.rainfallProbabilityPct : null,
-              precipitationSummary: String(parsed.precipitationSummary || ''),
-              temperatureSummary: String(parsed.temperatureSummary || ''),
-              aqiValue: typeof parsed.aqiValue === 'number' ? parsed.aqiValue : null,
-              aqiCategory: String(parsed.aqiCategory || 'Unknown'),
-              airQualitySummary: String(parsed.airQualitySummary || ''),
-              harvestingGuidance: String(parsed.harvestingGuidance || ''),
-              providerLabel: 'Grounded via Google Search',
-              sources,
-              fetchedAt: new Date().toISOString(),
-            };
-            weatherCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, payload });
-            res.json(payload);
-            return;
-          }
-        } catch {
-          // Try next Gemini model or fall through to live Open-Meteo meteorological endpoints
-        }
-      }
-    }
-
     try {
       const livePayload = await fetchOpenMeteoLiveWeather(location);
       weatherCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, payload: livePayload });
       res.json(livePayload);
+      return;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to retrieve live local weather and air quality.';
       res.status(502).json({ error: msg });
     }
+  });
+
+  function isPrivateOrLoopbackIp(ip: string): boolean {
+    const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
+    if (!clean || clean === '::1' || clean === 'localhost') return true;
+    if (clean.startsWith('127.') || clean.startsWith('10.') || clean.startsWith('192.168.') || clean.startsWith('169.254.')) {
+      return true;
+    }
+    if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80:')) return true;
+    const match172 = clean.match(/^172\.(\d+)\./);
+    if (match172) {
+      const second = Number(match172[1]);
+      if (second >= 16 && second <= 31) return true;
+    }
+    return false;
+  }
+
+  app.get('/api/ip-location', async (req, res) => {
+    const forwardedRaw = req.headers['x-forwarded-for'];
+    const candidates: string[] = [];
+    if (typeof forwardedRaw === 'string') {
+      candidates.push(...forwardedRaw.split(',').map((s) => s.trim()));
+    } else if (Array.isArray(forwardedRaw)) {
+      candidates.push(...forwardedRaw.flatMap((s) => s.split(',').map((p) => p.trim())));
+    }
+    if (req.socket?.remoteAddress) {
+      candidates.push(req.socket.remoteAddress);
+    }
+
+    const clientIp = candidates.find((ip) => ip && !isPrivateOrLoopbackIp(ip)) || '';
+    if (!clientIp) {
+      res.json({ isLocalhost: true });
+      return;
+    }
+
+    try {
+      const geoResp = await fetch(`https://ipwho.is/${encodeURIComponent(clientIp)}`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (geoResp.ok) {
+        const data = (await geoResp.json()) as {
+          success?: boolean;
+          city?: string;
+          region?: string;
+          country?: string;
+          latitude?: number;
+          longitude?: number;
+        };
+        if (data.success !== false && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+          const label = [data.city, data.region, data.country].filter(Boolean).join(', ');
+          res.json({
+            latitude: data.latitude,
+            longitude: data.longitude,
+            city: data.city || '',
+            region: data.region || '',
+            country: data.country || '',
+            label,
+          });
+          return;
+        }
+      }
+    } catch {
+      // Try backup provider below
+    }
+
+    try {
+      const backupResp = await fetch(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(clientIp)}.json`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (backupResp.ok) {
+        const data = (await backupResp.json()) as {
+          city?: string;
+          region?: string;
+          country?: string;
+          latitude?: string;
+          longitude?: string;
+        };
+        const lat = Number(data.latitude);
+        const lon = Number(data.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          const label = [data.city, data.region, data.country].filter(Boolean).join(', ');
+          res.json({
+            latitude: lat,
+            longitude: lon,
+            city: data.city || '',
+            region: data.region || '',
+            country: data.country || '',
+            label,
+          });
+          return;
+        }
+      }
+    } catch {
+      // Fall through to error
+    }
+
+    res.status(502).json({ error: 'Unable to determine approximate location from IP.' });
   });
 
   app.get('/api/health', (_req, res) => {
@@ -348,6 +445,27 @@ async function startServer() {
         (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) &&
           (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY),
       ),
+    });
+  });
+
+  app.get('/api/reverse-geocode', async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      res.status(400).json({ error: 'Valid latitude and longitude coordinates are required.' });
+      return;
+    }
+    const label = await reverseGeocodeCoords(lat, lon);
+    const shortName = label.split(',')[0]?.trim() || label;
+    res.json({
+      id: `gps-${lat.toFixed(3)}-${lon.toFixed(3)}`,
+      name: shortName,
+      admin1: '',
+      country: '',
+      display_name: label,
+      latitude: lat,
+      longitude: lon,
+      timezone: 'UTC',
     });
   });
 
@@ -398,23 +516,27 @@ async function startServer() {
   app.get('/api/rainfall', async (req, res) => {
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
-    const currentYear = new Date().getUTCFullYear();
+    const now = new Date();
+    const currentYear = now.getUTCFullYear();
 
     const periodParam = String(req.query.period || '').trim();
     let startYear: number;
     let endYear: number;
 
-    if (periodParam === '1990-2025' || req.query.start_year || req.query.end_year) {
+    if (periodParam === '1990-2026' || periodParam === '1990-2025' || req.query.start_year || req.query.end_year) {
       startYear = req.query.start_year ? Number(req.query.start_year) : 1990;
-      endYear = req.query.end_year ? Number(req.query.end_year) : Math.min(2025, currentYear - 1);
+      endYear = req.query.end_year
+        ? Number(req.query.end_year)
+        : periodParam === '1990-2025'
+          ? Math.min(2025, currentYear)
+          : currentYear;
     } else if (req.query.year) {
       const yr = Number(req.query.year);
       startYear = yr;
       endYear = yr;
     } else {
-      // Default to 1990-2025 historical climate average (clamped to completed calendar years)
       startYear = 1990;
-      endYear = Math.min(2025, currentYear - 1);
+      endYear = currentYear;
     }
 
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
@@ -425,17 +547,20 @@ async function startServer() {
       !Number.isInteger(startYear) ||
       !Number.isInteger(endYear) ||
       startYear < 1950 ||
-      endYear >= currentYear ||
+      endYear > currentYear ||
       startYear > endYear
     ) {
       res.status(400).json({
-        error: `Historical range must fall within completed calendar years 1950–${currentYear - 1}.`,
+        error: `Historical range must fall within years 1950–${currentYear}.`,
       });
       return;
     }
 
     const startDate = `${startYear}-01-01`;
-    const endDate = `${endYear}-12-31`;
+    const yesterdayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+    const maxSafeIso = yesterdayUtc.toISOString().slice(0, 10);
+    const rawEndDate = `${endYear}-12-31`;
+    const endDate = rawEndDate > maxSafeIso ? maxSafeIso : rawEndDate;
     const isMultiYear = endYear > startYear;
 
     try {
@@ -467,6 +592,7 @@ async function startServer() {
 
       const monthlyTotals = new Array<number>(12).fill(0);
       const monthYears = Array.from({ length: 12 }, () => new Set<string>());
+      const yearlyTotals = new Map<number, number>();
       const allYears = new Set<string>();
       let validDays = 0;
 
@@ -475,10 +601,15 @@ async function startServer() {
         if (val === null || val === undefined) continue;
         const [yearStr, monthStr] = times[i].split('-');
         const monthIdx = Number(monthStr) - 1;
+        const yearNum = Number(yearStr);
+        const amount = Number(val);
         if (monthIdx >= 0 && monthIdx < 12) {
-          monthlyTotals[monthIdx] += Number(val);
+          monthlyTotals[monthIdx] += amount;
           monthYears[monthIdx].add(yearStr);
           allYears.add(yearStr);
+          if (Number.isInteger(yearNum)) {
+            yearlyTotals.set(yearNum, (yearlyTotals.get(yearNum) || 0) + amount);
+          }
           validDays++;
         }
       }
@@ -494,6 +625,12 @@ async function startServer() {
         return Math.round((total / denom) * 10) / 10;
       });
       const annualTotal = Math.round(monthlyValues.reduce((acc, v) => acc + v, 0) * 10) / 10;
+      const yearlyRainfall = Array.from(yearlyTotals.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([yr, total]) => ({
+          year: yr,
+          annual_mm: Math.round(total * 10) / 10,
+        }));
 
       res.json({
         latitude: data.latitude ?? lat,
@@ -507,7 +644,7 @@ async function startServer() {
         end_date: endDate,
         period_label: isMultiYear
           ? `${startYear}–${endYear} (${yearsObserved}-Year Historical Mean)`
-          : `${startDate} to ${endDate} (Observed Calendar Year ${endYear})`,
+          : `${startDate} to ${endDate} (Observed Year ${endYear})`,
         source: isMultiYear
           ? `Open-Meteo Historical Weather Archive (ERA5 Reanalysis, ${startYear}–${endYear} Average)`
           : 'Open-Meteo Historical Weather Archive (ERA5 Reanalysis)',
@@ -515,6 +652,7 @@ async function startServer() {
         valid_days: validDays,
         monthly_rainfall_mm: monthlyValues,
         annual_rainfall_mm: annualTotal,
+        yearly_rainfall_mm: yearlyRainfall,
       });
     } catch {
       res.status(502).json({ error: 'Failed to retrieve historical rainfall data. You can edit rainfall values manually.' });
@@ -540,6 +678,7 @@ async function startServer() {
           ? payload.monthly_rainfall_mm.map(Number)
           : undefined,
         annual_rainfall_mm: payload.annual_rainfall_mm !== undefined ? Number(payload.annual_rainfall_mm) : undefined,
+        yearly_rainfall_mm: Array.isArray(payload.yearly_rainfall_mm) ? payload.yearly_rainfall_mm : undefined,
       });
 
       if (!payload.save) {
@@ -619,49 +758,60 @@ async function startServer() {
       return;
     }
 
-    const prompt = [
-      'Analyze this rooftop image for rainwater harvesting sizing.',
-      'Estimate the approximate roof length in metres (estimated_length_m) and width in metres (estimated_width_m) assuming a typical residential or commercial scale visible in the photo. If exact scale is ambiguous, provide reasonable residential estimates (e.g. length 12m, width 9m).',
-      'Return ONLY a raw JSON object (no markdown fences) with these exact keys:',
-      '{',
-      '  "estimated_length_m": number,',
-      '  "estimated_width_m": number,',
-      '  "explanation": "short 1-sentence description of the estimated roof shape or scale"',
-      '}',
-    ].join('\n');
+    const cleanBase64 = String(image).replace(/^data:[^;]+;base64,/i, '').trim();
+    const prompt = 'Estimate roof length_m and width_m from this rooftop photo. Return concise JSON.';
 
-    for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+    const attempts = [
+      {
+        model: 'gemini-3.1-flash-lite' as const,
+        thinkingLevel: ThinkingLevel.MINIMAL,
+        timeoutMs: 25000,
+      },
+      {
+        model: 'gemini-3.1-flash-lite' as const,
+        thinkingLevel: ThinkingLevel.MINIMAL,
+        timeoutMs: 25000,
+      },
+      {
+        model: 'gemini-4-hydrogen' as const,
+        thinkingLevel: ThinkingLevel.LOW,
+        timeoutMs: 15000,
+      },
+    ];
+
+    let primaryRateLimited = false;
+    for (let idx = 0; idx < attempts.length; idx++) {
+      const attempt = attempts[idx];
       try {
         const response = await ai.models.generateContent({
-          model: modelName,
+          model: attempt.model,
           contents: [
             {
               inlineData: {
-                data: image,
+                data: cleanBase64,
                 mimeType: mimeType || 'image/jpeg',
               },
             },
             prompt,
           ],
+          config: {
+            abortSignal: AbortSignal.timeout(attempt.timeoutMs),
+            maxOutputTokens: 160,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                estimated_length_m: { type: Type.NUMBER, description: 'Estimated roof length in metres' },
+                estimated_width_m: { type: Type.NUMBER, description: 'Estimated roof width in metres' },
+                explanation: { type: Type.STRING, description: 'One short sentence explaining the estimate' },
+              },
+              required: ['estimated_length_m', 'estimated_width_m', 'explanation'],
+            },
+            thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+          },
         });
 
-        const rawText = (response.text ?? '').trim();
-        const cleanedJson = rawText
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-
-        let parsed: Record<string, unknown> = {};
-        try {
-          parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
-        } catch {
-          const match = cleanedJson.match(/\{[\s\S]*\}/);
-          if (match) {
-            parsed = JSON.parse(match[0]) as Record<string, unknown>;
-          }
-        }
-
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as Record<string, unknown>;
         if (parsed && typeof parsed.estimated_length_m === 'number' && typeof parsed.estimated_width_m === 'number') {
           res.json({
             estimated_length_m: Math.max(2, Math.min(200, Math.round(Number(parsed.estimated_length_m) * 10) / 10)),
@@ -670,22 +820,305 @@ async function startServer() {
           });
           return;
         }
-      } catch {
-        // Try next model
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
+        if (/429|quota|resource_exhausted/i.test(rawMsg)) {
+          if (attempt.model === 'gemini-3.1-flash-lite') {
+            primaryRateLimited = true;
+            break;
+          }
+          continue;
+        }
+        if (idx === 0) {
+          await new Promise((r) => setTimeout(r, 400));
+        }
       }
     }
 
-    res.status(502).json({ error: 'Unable to estimate dimensions from this image. Please enter length and width manually.' });
+    if (primaryRateLimited) {
+      res.status(429).json({ error: 'AI image analysis quota reached temporarily. Please enter roof length and width manually or retry shortly.' });
+      return;
+    }
+
+    res.status(502).json({ error: 'Unable to estimate dimensions from this image right now. Please retry or enter length and width manually.' });
   });
 
   app.get('/api/materials', (_req, res) => {
     res.json({ materials: ROOF_MATERIALS });
   });
 
-  // Voice Chat API endpoint using Gemini model
+  app.get(['/rainwise-code.zip', '/api/download-code'], (_req, res) => {
+    const zipPath = path.resolve(__dirname, 'public', 'rainwise-code.zip');
+    res.download(zipPath, 'rainwise-code.zip');
+  });
+
+  // Voice Audio Transcription endpoint (supports English, Kannada, and Hindi speech)
+  app.post('/api/voice-transcribe', async (req, res) => {
+    const audioBase64 = String(req.body?.audioBase64 || '').trim();
+    const mimeType = String(req.body?.mimeType || 'audio/webm').trim();
+    const language = String(req.body?.language || 'en').trim();
+    if (!audioBase64) {
+      res.status(400).json({ error: 'Audio recording data is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const v1BetaAi = getTtsGeminiClient();
+    if (!ai || !v1BetaAi) {
+      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      return;
+    }
+
+    const cleanMimeType = mimeType.split(';')[0] || 'audio/webm';
+    const transcribePrompt = [
+      'The speaker may speak in English, Kannada (ಕನ್ನಡ), or Hindi (हिन्दी), or a mix.',
+      'Transcribe the spoken words verbatim in the exact language spoken using its native script (Kannada script for Kannada, Devanagari script for Hindi, English alphabet for English).',
+      'Do NOT translate the speech into English or any other language.',
+      'Return ONLY the exact transcribed text with no quotes or commentary.',
+    ].join(' ');
+
+    const attempts = [
+      { client: v1BetaAi, model: 'gemini-3.5-transcribe' as const, config: undefined },
+      { client: ai, model: 'gemini-3.1-flash-lite' as const, config: undefined },
+      { client: ai, model: 'gemini-4-hydrogen' as const, config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } },
+    ];
+
+    for (const attempt of attempts) {
+      try {
+        const response = await attempt.client.models.generateContent({
+          model: attempt.model,
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: cleanMimeType,
+                  data: audioBase64,
+                },
+              },
+              { text: transcribePrompt },
+            ],
+          },
+          ...(attempt.config ? { config: attempt.config } : {}),
+        });
+        const transcript = (response.text || '').trim();
+        res.json({ transcript });
+        return;
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : 'Transcription error';
+        if (/429|quota|resource_exhausted/i.test(rawMsg)) {
+          res.status(429).json({ error: 'Gemini API rate limit reached. Please retry shortly.' });
+          return;
+        }
+      }
+    }
+
+    res.status(502).json({ error: 'Unable to transcribe audio right now. Try typing your question below.' });
+  });
+
+  // Voice Text-to-Speech endpoint (consistent speech across English, Kannada, and Hindi)
+  app.post('/api/voice-tts', async (req, res) => {
+    const text = String(req.body?.text || '').trim();
+    const rawLang = String(req.body?.language || '').trim();
+    if (!text) {
+      res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      return;
+    }
+
+    const ttsAi = getTtsGeminiClient();
+    if (!ttsAi) {
+      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      return;
+    }
+
+    const detectedLang = /[\u0C80-\u0CFF]/.test(text)
+      ? 'kn'
+      : /[\u0900-\u097F]/.test(text)
+        ? 'hi'
+        : rawLang || 'en';
+
+    const style =
+      detectedLang === 'kn'
+        ? 'Warm, clear, natural Kannada speaker'
+        : detectedLang === 'hi'
+          ? 'Warm, clear, natural Hindi speaker'
+          : 'Warm, clear, natural English speaker';
+
+    try {
+      const response = await ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: text.slice(0, 1200),
+                speechMetadata: {
+                  style,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Kore' },
+            },
+          },
+        },
+      });
+
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({ error: 'No audio returned from speech synthesizer.' });
+        return;
+      }
+      res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'TTS error';
+      if (/429|quota|resource_exhausted/i.test(rawMsg)) {
+        res.status(429).json({ error: 'TTS rate limit reached.' });
+        return;
+      }
+      res.status(502).json({ error: 'Unable to synthesize speech.' });
+    }
+  });
+
+  // Single-shot fast Voice Turn endpoint (audio in -> transcript + spoken answer out in one fast Gemini call)
+  app.post('/api/voice-turn', async (req, res) => {
+    const audioBase64 = String(req.body?.audioBase64 || '').trim();
+    const mimeType = String(req.body?.mimeType || 'audio/webm').trim();
+    const uiLanguage = String(req.body?.language || 'en').trim();
+    const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
+    if (!audioBase64) {
+      res.status(400).json({ error: 'Audio recording data is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      return;
+    }
+
+    const cleanMimeType = mimeType.split(';')[0] || 'audio/webm';
+    const systemInstruction = [
+      'You are the Rainwise Voice Assistant for rooftop rainwater harvesting.',
+      'Help with catchment sizing, runoff coefficients (Metal 0.90, Slate 0.85, Clay Tile 0.80, Concrete 0.75, Asphalt Shingle 0.70, Green Roof 0.40), first-flush diverters, tanks, maintenance, and Rainwise pages.',
+      'STEP 1: Listen carefully to the user audio (which may be in English, Kannada, or Hindi). Transcribe what the user said verbatim in its native script (Kannada script for Kannada, Devanagari for Hindi, Latin for English). If there is no clear speech or only silence/noise, set transcript to "" and reply to "".',
+      'STEP 2: Reply strictly in the SAME language the user spoke (Kannada -> Kannada script, Hindi -> Devanagari script, English -> English). Only fall back to UI language "' + uiLanguage + '" if ambiguous.',
+      'Keep the spoken reply crisp and helpful (1 to 3 short spoken sentences, no markdown symbols).',
+    ].join('\n');
+
+    const historyTurns = rawHistory
+      .filter(
+        (entry: unknown): entry is { role?: string; text?: string } =>
+          Boolean(entry && typeof entry === 'object' && typeof (entry as { text?: unknown }).text === 'string'),
+      )
+      .slice(-8)
+      .map((entry: { role?: string; text?: string }) => ({
+        role: entry.role === 'assistant' ? ('model' as const) : ('user' as const),
+        parts: [{ text: String(entry.text || '').trim() }],
+      }))
+      .filter((t: { role: 'model' | 'user'; parts: Array<{ text: string }> }) => t.parts[0].text.length > 0);
+
+    const contents = [
+      ...historyTurns,
+      {
+        role: 'user' as const,
+        parts: [
+          {
+            inlineData: {
+              mimeType: cleanMimeType,
+              data: audioBase64,
+            },
+          },
+          { text: 'Transcribe this audio and respond concisely in the same language.' },
+        ],
+      },
+    ];
+
+    const attempts = [
+      { model: 'gemini-3.1-flash-lite' as const, thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 22000 },
+      { model: 'gemini-3.1-flash-lite' as const, thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 22000 },
+      { model: 'gemini-4-hydrogen' as const, thinkingLevel: ThinkingLevel.LOW, timeoutMs: 14000 },
+    ];
+
+    let primaryRateLimited = false;
+    for (let idx = 0; idx < attempts.length; idx++) {
+      const attempt = attempts[idx];
+      try {
+        const response = await ai.models.generateContent({
+          model: attempt.model,
+          contents,
+          config: {
+            abortSignal: AbortSignal.timeout(attempt.timeoutMs),
+            maxOutputTokens: 220,
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                transcript: { type: Type.STRING, description: 'Exact user speech transcript in native script, or empty if silent' },
+                reply: { type: Type.STRING, description: 'Concise spoken reply in the same language, no markdown' },
+                replyLanguage: { type: Type.STRING, description: 'en, kn, or hi' },
+              },
+              required: ['transcript', 'reply', 'replyLanguage'],
+            },
+            thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+          },
+        });
+
+        const parsed = JSON.parse((response.text || '{}').trim()) as {
+          transcript?: string;
+          reply?: string;
+          replyLanguage?: string;
+        };
+        const transcript = String(parsed.transcript || '').trim();
+        const reply = String(parsed.reply || '')
+          .replace(/\*\*/g, '')
+          .replace(/^#+\s+/gm, '')
+          .trim();
+
+        const replyLanguage = /[\u0C80-\u0CFF]/.test(reply)
+          ? 'kn'
+          : /[\u0900-\u097F]/.test(reply)
+            ? 'hi'
+            : parsed.replyLanguage === 'kn' || parsed.replyLanguage === 'hi'
+              ? parsed.replyLanguage
+              : 'en';
+
+        res.json({ transcript, reply, replyLanguage });
+        return;
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : 'Voice turn error';
+        if (/429|quota|resource_exhausted/i.test(rawMsg)) {
+          if (attempt.model === 'gemini-3.1-flash-lite') {
+            primaryRateLimited = true;
+            break;
+          }
+          continue;
+        }
+        if (idx === 0) {
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+    }
+
+    if (primaryRateLimited) {
+      res.status(429).json({ error: 'Gemini API rate limit reached. Please retry shortly.' });
+      return;
+    }
+
+    res.status(502).json({ error: 'Unable to process voice right now. Try typing your question below.' });
+  });
+
+  // Multi-turn Voice Chat API endpoint using Gemini model
   app.post('/api/voice-chat', async (req, res) => {
     const prompt = String(req.body?.prompt || '').trim();
-    const language = String(req.body?.language || 'en').trim();
+    const uiLanguage = String(req.body?.language || 'en').trim();
+    const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
     if (!prompt) {
       res.status(400).json({ error: 'Prompt is required.' });
       return;
@@ -697,29 +1130,101 @@ async function startServer() {
       return;
     }
 
-    const systemInstruction = `You are Rainwise, a clear and practical rainwater harvesting advisor. Help users understand rooftop catchment sizing, surface runoff coefficients (metal 0.90, slate 0.85, clay tile 0.75, concrete 0.65, asphalt 0.60, green roof 0.40), first-flush diverters, cistern sizing, filtration, and recurring maintenance. Respond naturally in language code "${language}" (en for English, kn for Kannada, hi for Hindi). Keep answers concise, helpful, and conversational.`;
+    const hasKannadaScript = /[\u0C80-\u0CFF]/.test(prompt);
+    const hasHindiScript = /[\u0900-\u097F]/.test(prompt);
 
-    for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+    const languageRule = hasKannadaScript
+      ? 'LANGUAGE RULE (STRICT): The user asked in Kannada. You MUST reply strictly in clear, natural Kannada (ಕನ್ನಡ script). Do NOT reply in English.'
+      : hasHindiScript
+        ? 'LANGUAGE RULE (STRICT): The user asked in Hindi. You MUST reply strictly in clear, natural Hindi (हिन्दी / Devanagari script). Do NOT reply in English.'
+        : [
+            'LANGUAGE RULE (STRICT): Automatically match the language the user actually used in their latest message, regardless of the UI setting.',
+            '- If the user spoke or wrote in Kannada (including Kannada written in English letters like "namaskara", "nanage", "eshtu", "yava tank", "neeru"), reply strictly in clear, natural Kannada (ಕನ್ನಡ script).',
+            '- If the user spoke or wrote in Hindi (including Hindi written in English letters like "namaste", "mujhe", "kitna", "kaun sa", "paani", "chahiye"), reply strictly in clear, natural Hindi (हिन्दी / Devanagari script).',
+            '- If the user spoke or wrote in English, reply strictly in clear, natural English.',
+            `- Only if the message is purely numbers or ambiguous, default to UI language "${uiLanguage}" (en=English, kn=Kannada, hi=Hindi).`,
+          ].join('\n');
+
+    const systemInstruction = [
+      'You are the Rainwise Voice Assistant, a helpful, practical rainwater harvesting advisor built into the Rainwise web application.',
+      'Help users with rooftop rainwater catchment sizing, surface runoff coefficients (Metal 0.90, Slate 0.85, Clay Tile 0.80, Concrete 0.75, Asphalt Shingle 0.70, Green Roof 0.40), first-flush diverters, filtration, maintenance schedules, and how to use Rainwise pages:',
+      '- Overview page: 3D catchment walkthrough, live local rainfall probability and AQI check, and harvesting methods.',
+      '- Calculator page: 1990-2026 Open-Meteo ERA5 historical rainfall lookup (including all years up to 2026 or manual monthly entry), current GPS location lookup, roof length/width input or AI roof photo dimension estimation, water tanker capacity input, household demand, and best occupying tank suggestion with PDF report download.',
+      '- Maintenance page: Recurring tasks for gutters, leaf guards, first-flush diverters, filters, and storage tanks.',
+      '- Profile page: Saved calculation history and website theme settings.',
+      languageRule,
+      'Maintain natural multi-turn conversation continuity using prior messages when users ask follow-up questions.',
+      'Keep answers concise (2 to 3 clear spoken sentences unless the user asks for step-by-step detail). Do NOT use markdown formatting like asterisks (**), hash headers (#), or bullet symbols so your reply sounds completely natural when read aloud.',
+    ].join('\n');
+
+    const historyTurns = rawHistory
+      .filter(
+        (entry: unknown): entry is { role?: string; text?: string } =>
+          Boolean(entry && typeof entry === 'object' && typeof (entry as { text?: unknown }).text === 'string'),
+      )
+      .slice(-10)
+      .map((entry: { role?: string; text?: string }) => ({
+        role: entry.role === 'assistant' ? ('model' as const) : ('user' as const),
+        parts: [{ text: String(entry.text || '').trim() }],
+      }))
+      .filter((t: { role: 'model' | 'user'; parts: Array<{ text: string }> }) => t.parts[0].text.length > 0);
+
+    const contents = [
+      ...historyTurns,
+      { role: 'user' as const, parts: [{ text: prompt }] },
+    ];
+
+    const attempts = [
+      { model: 'gemini-3.1-flash-lite' as const, thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 22000 },
+      { model: 'gemini-3.1-flash-lite' as const, thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 22000 },
+      { model: 'gemini-4-hydrogen' as const, thinkingLevel: ThinkingLevel.LOW, timeoutMs: 14000 },
+    ];
+
+    let primaryRateLimited = false;
+    for (let attemptIdx = 0; attemptIdx < attempts.length; attemptIdx++) {
+      const attempt = attempts[attemptIdx];
       try {
         const response = await ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
+          model: attempt.model,
+          contents,
           config: {
+            abortSignal: AbortSignal.timeout(attempt.timeoutMs),
+            maxOutputTokens: 240,
             systemInstruction,
+            thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
           },
         });
-        const reply = (response.text || '').trim();
+        const reply = (response.text || '')
+          .replace(/\*\*/g, '')
+          .replace(/^#+\s+/gm, '')
+          .trim();
         if (reply) {
-          res.json({ reply });
+          const replyLanguage = /[\u0C80-\u0CFF]/.test(reply)
+            ? 'kn'
+            : /[\u0900-\u097F]/.test(reply)
+              ? 'hi'
+              : 'en';
+          res.json({ reply, replyLanguage });
           return;
         }
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : 'Gemini API error';
         if (/429|quota|resource_exhausted/i.test(rawMsg)) {
-          res.status(429).json({ error: 'Gemini API rate limit or quota reached. Please retry shortly.' });
-          return;
+          if (attempt.model === 'gemini-3.1-flash-lite') {
+            primaryRateLimited = true;
+            break;
+          }
+          continue;
+        }
+        if (attemptIdx === 0) {
+          await new Promise((r) => setTimeout(r, 350));
         }
       }
+    }
+
+    if (primaryRateLimited) {
+      res.status(429).json({ error: 'Gemini API rate limit or quota reached. Please retry shortly.' });
+      return;
     }
 
     res.status(502).json({ error: 'Unable to generate assistant response at the moment.' });

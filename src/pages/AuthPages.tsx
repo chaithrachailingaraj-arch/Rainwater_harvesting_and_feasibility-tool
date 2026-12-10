@@ -6,12 +6,12 @@ import { useLanguage } from '../context/LanguageContext';
 function SupabaseSetupBanner() {
   const { t } = useLanguage();
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-4 text-xs leading-relaxed text-amber-200 space-y-2">
-      <p className="font-semibold text-amber-100">{t.auth.supabaseMissingTitle}</p>
+    <div className="rounded-xl border border-[var(--rw-warn-border)] bg-[var(--rw-warn-bg)] p-4 text-xs leading-relaxed text-[var(--rw-warn-text)] space-y-2">
+      <p className="font-semibold">{t.auth.supabaseMissingTitle}</p>
       <p>
         {t.auth.supabaseMissingBody1} <code className="font-mono-tabular">VITE_SUPABASE_URL</code> &amp;{' '}
         <code className="font-mono-tabular">VITE_SUPABASE_ANON_KEY</code> {t.auth.supabaseMissingBody2}{' '}
-        <Link to="/calculator" className="font-semibold text-cyan-300 underline">
+        <Link to="/calculator" className="font-semibold text-[var(--rw-accent-soft)] underline">
           {t.auth.supabaseMissingLink}
         </Link>{' '}
         {t.auth.supabaseMissingBody3}
@@ -52,10 +52,10 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md px-5 py-14 sm:px-8">
-      <div className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 sm:p-8 space-y-6">
+      <div className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 sm:p-8 space-y-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-2xl font-bold text-slate-50">{t.auth.loginTitle}</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="font-display text-2xl font-bold text-[var(--rw-text)]">{t.auth.loginTitle}</h1>
+          <p className="text-xs text-[var(--rw-text-muted)]">
             {t.auth.loginSubtitle}
           </p>
         </div>
@@ -64,7 +64,7 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.emailLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.emailLabel}</span>
             <input
               type="email"
               required
@@ -72,12 +72,12 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.passwordLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.passwordLabel}</span>
             <input
               type="password"
               required
@@ -85,12 +85,12 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t.auth.passwordPlaceholder}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] px-3 py-2 text-xs text-[var(--rw-err-text)]">
               {error}
             </div>
           )}
@@ -98,19 +98,19 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={submitting || !isConfigured}
-            className="w-full rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-cyan-400 disabled:opacity-50"
+            className="w-full rounded-lg bg-[var(--rw-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--rw-accent-ink)] transition-colors hover:bg-[var(--rw-accent-hover)] disabled:opacity-50"
           >
             {submitting ? t.auth.signingInBtn : t.auth.signInBtn}
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-4 text-xs text-slate-400">
-          <Link to="/forgot-password" className="text-cyan-300 hover:text-cyan-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rw-border)] pt-4 text-xs text-[var(--rw-text-muted)]">
+          <Link to="/forgot-password" className="text-[var(--rw-accent-soft)] hover:underline">
             {t.auth.forgotPasswordLink}
           </Link>
           <span>
             {t.auth.newToRainwise}{' '}
-            <Link to="/register" className="font-semibold text-violet-300 hover:text-violet-200">
+            <Link to="/register" className="font-semibold text-[var(--rw-secondary-soft)] hover:underline">
               {t.auth.createAccountLink}
             </Link>
           </span>
@@ -168,10 +168,10 @@ export function RegisterPage() {
 
   return (
     <div className="mx-auto max-w-md px-5 py-14 sm:px-8">
-      <div className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 sm:p-8 space-y-6">
+      <div className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 sm:p-8 space-y-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-2xl font-bold text-slate-50">{t.auth.registerTitle}</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="font-display text-2xl font-bold text-[var(--rw-text)]">{t.auth.registerTitle}</h1>
+          <p className="text-xs text-[var(--rw-text-muted)]">
             {t.auth.registerSubtitle}
           </p>
         </div>
@@ -180,7 +180,7 @@ export function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.fullNameLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.fullNameLabel}</span>
             <input
               type="text"
               required
@@ -188,12 +188,12 @@ export function RegisterPage() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Alex Rivera"
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.emailLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.emailLabel}</span>
             <input
               type="email"
               required
@@ -201,12 +201,12 @@ export function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.passwordMinLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.passwordMinLabel}</span>
             <input
               type="password"
               required
@@ -215,12 +215,12 @@ export function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t.auth.passwordMinPlaceholder}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.confirmPasswordLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.confirmPasswordLabel}</span>
             <input
               type="password"
               required
@@ -229,18 +229,18 @@ export function RegisterPage() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder={t.auth.confirmPasswordPlaceholder}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] px-3 py-2 text-xs text-[var(--rw-err-text)]">
               {error}
             </div>
           )}
 
           {confirmationNotice && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200">
+            <div className="rounded-lg border border-[var(--rw-ok-border)] bg-[var(--rw-ok-bg)] px-3 py-2 text-xs text-[var(--rw-ok-text)]">
               {confirmationNotice}
             </div>
           )}
@@ -248,15 +248,15 @@ export function RegisterPage() {
           <button
             type="submit"
             disabled={submitting || !isConfigured}
-            className="w-full rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-cyan-400 disabled:opacity-50"
+            className="w-full rounded-lg bg-[var(--rw-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--rw-accent-ink)] transition-colors hover:bg-[var(--rw-accent-hover)] disabled:opacity-50"
           >
             {submitting ? t.auth.creatingAccountBtn : t.auth.createAccountBtn}
           </button>
         </form>
 
-        <p className="border-t border-slate-800/80 pt-4 text-center text-xs text-slate-400">
+        <p className="border-t border-[var(--rw-border)] pt-4 text-center text-xs text-[var(--rw-text-muted)]">
           {t.auth.alreadyAccount}{' '}
-          <Link to="/login" className="font-semibold text-cyan-300 hover:text-cyan-200">
+          <Link to="/login" className="font-semibold text-[var(--rw-accent-soft)] hover:underline">
             {t.auth.signInLink}
           </Link>
         </p>
@@ -294,10 +294,10 @@ export function ForgotPasswordPage() {
 
   return (
     <div className="mx-auto max-w-md px-5 py-14 sm:px-8">
-      <div className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 sm:p-8 space-y-6">
+      <div className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 sm:p-8 space-y-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-2xl font-bold text-slate-50">{t.auth.forgotTitle}</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="font-display text-2xl font-bold text-[var(--rw-text)]">{t.auth.forgotTitle}</h1>
+          <p className="text-xs text-[var(--rw-text-muted)]">
             {t.auth.forgotSubtitle}
           </p>
         </div>
@@ -306,24 +306,24 @@ export function ForgotPasswordPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.emailLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.emailLabel}</span>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] placeholder:text-[var(--rw-text-muted)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] px-3 py-2 text-xs text-[var(--rw-err-text)]">
               {error}
             </div>
           )}
           {sent && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200">
+            <div className="rounded-lg border border-[var(--rw-ok-border)] bg-[var(--rw-ok-bg)] px-3 py-2 text-xs text-[var(--rw-ok-text)]">
               {t.auth.recoverySentNotice}
             </div>
           )}
@@ -331,14 +331,14 @@ export function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={submitting || !isConfigured}
-            className="w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-50"
+            className="w-full rounded-lg bg-[var(--rw-secondary)] px-4 py-2.5 text-sm font-semibold text-[var(--rw-secondary-ink)] transition-colors hover:bg-[var(--rw-secondary-hover)] disabled:opacity-50"
           >
             {submitting ? t.auth.sendingLinkBtn : t.auth.sendRecoveryBtn}
           </button>
         </form>
 
-        <p className="border-t border-slate-800/80 pt-4 text-center text-xs text-slate-400">
-          <Link to="/login" className="text-cyan-300 hover:text-cyan-200">
+        <p className="border-t border-[var(--rw-border)] pt-4 text-center text-xs text-[var(--rw-text-muted)]">
+          <Link to="/login" className="text-[var(--rw-accent-soft)] hover:underline">
             {t.auth.backToSignIn}
           </Link>
         </p>
@@ -382,10 +382,10 @@ export function ResetPasswordPage() {
 
   return (
     <div className="mx-auto max-w-md px-5 py-14 sm:px-8">
-      <div className="rounded-xl border border-slate-800/90 bg-[#0E1730] p-6 sm:p-8 space-y-6">
+      <div className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] shadow-[var(--rw-shadow)] p-6 sm:p-8 space-y-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-2xl font-bold text-slate-50">{t.auth.resetTitle}</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="font-display text-2xl font-bold text-[var(--rw-text)]">{t.auth.resetTitle}</h1>
+          <p className="text-xs text-[var(--rw-text-muted)]">
             {t.auth.resetSubtitle}
           </p>
         </div>
@@ -394,35 +394,35 @@ export function ResetPasswordPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.newPasswordLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.newPasswordLabel}</span>
             <input
               type="password"
               required
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
           <label className="block">
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">{t.auth.confirmNewPasswordLabel}</span>
+            <span className="block text-xs font-medium text-[var(--rw-text-body)] mb-1.5">{t.auth.confirmNewPasswordLabel}</span>
             <input
               type="password"
               required
               minLength={8}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-[#070D1F] px-3.5 py-2.5 text-sm text-slate-100 focus:border-cyan-400"
+              className="w-full rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-input)] px-3.5 py-2.5 text-sm text-[var(--rw-text)] focus:border-[var(--rw-accent)] focus:outline-none"
             />
           </label>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-lg border border-[var(--rw-err-border)] bg-[var(--rw-err-bg)] px-3 py-2 text-xs text-[var(--rw-err-text)]">
               {error}
             </div>
           )}
           {done && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200">
+            <div className="rounded-lg border border-[var(--rw-ok-border)] bg-[var(--rw-ok-bg)] px-3 py-2 text-xs text-[var(--rw-ok-text)]">
               {t.auth.passwordUpdatedNotice}
             </div>
           )}
@@ -430,7 +430,7 @@ export function ResetPasswordPage() {
           <button
             type="submit"
             disabled={submitting || !isConfigured}
-            className="w-full rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+            className="w-full rounded-lg bg-[var(--rw-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--rw-accent-ink)] hover:bg-[var(--rw-accent-hover)] disabled:opacity-50"
           >
             {submitting ? t.auth.updatingBtn : t.auth.updatePasswordBtn}
           </button>

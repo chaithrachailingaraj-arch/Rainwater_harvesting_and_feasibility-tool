@@ -63,17 +63,17 @@ export function CalculatorPage() {
 
   return (
     <div className="mx-auto max-w-[1240px] px-5 py-10 sm:px-8 space-y-8">
-      <div className="no-print flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-6">
+      <div className="no-print flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rw-border)] pb-6">
         <div className="max-w-2xl space-y-2">
           {user && (
-            <p className="text-xs font-medium text-cyan-300">
+            <p className="text-xs font-medium text-[var(--rw-accent-soft)]">
               {t.dashboard.kickerPrefix} · {profile?.full_name || user.email}
             </p>
           )}
-          <h1 className="font-display text-3xl font-bold text-slate-50">
+          <h1 className="font-display text-3xl font-bold text-[var(--rw-text)]">
             {t.calculator.pageTitle}
           </h1>
-          <p className="text-sm leading-relaxed text-slate-300">
+          <p className="text-sm leading-relaxed text-[var(--rw-text-body)]">
             {t.calculator.pageSubtitle}
           </p>
         </div>
@@ -81,7 +81,7 @@ export function CalculatorPage() {
         {user && (
           <Link
             to="/profile"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-[#0E1730] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 whitespace-nowrap"
+            className="inline-flex items-center justify-center rounded-lg border border-[var(--rw-border-strong)] bg-[var(--rw-surface)] px-4 py-2 text-xs font-semibold text-[var(--rw-text)] hover:border-[var(--rw-accent)] hover:text-[var(--rw-accent-soft)] whitespace-nowrap"
           >
             {t.dashboard.viewHistoryBtn}
           </Link>
@@ -89,9 +89,9 @@ export function CalculatorPage() {
       </div>
 
       {loadingProfile ? (
-        <div className="rounded-xl border border-slate-800 bg-[#0E1730] p-8 space-y-4">
-          <div className="h-5 w-48 rounded bg-slate-800" />
-          <div className="h-64 rounded-lg bg-slate-800/50" />
+        <div className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-surface)] p-8 space-y-4">
+          <div className="h-5 w-48 rounded bg-[var(--rw-skeleton)]" />
+          <div className="h-64 rounded-lg bg-[var(--rw-skeleton)]" />
         </div>
       ) : (
         <CalculatorWorkspace
