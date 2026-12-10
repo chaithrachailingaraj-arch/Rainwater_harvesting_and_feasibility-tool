@@ -36,6 +36,7 @@ import {
 } from '../lib/rainwiseMath';
 import { RainwiseScene } from './three/RainwiseScene';
 import { ResultsCharts } from './ResultsCharts';
+import { CostEstimator } from './CostEstimator';
 
 interface CalculatorWorkspaceProps {
   initialCalculation?: CalculationResult | null;
@@ -951,6 +952,9 @@ export function CalculatorWorkspace({
 
           {/* Interactive Recharts Visualizations */}
           <ResultsCharts result={result} />
+
+          {/* Interactive Cost & ROI Estimator */}
+          <CostEstimator result={result} />
 
           {/* Guidance & Transparent Assumptions */}
           <div className="grid gap-6 lg:grid-cols-2">
