@@ -16,6 +16,7 @@ import { ContactPage } from './pages/ContactPage';
 import { HomePage } from './pages/HomePage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { AdminPanelPage } from './pages/AdminPanelPage';
 import { restoreSavedTheme } from './lib/theme';
 
 if (typeof window !== 'undefined') {
@@ -56,6 +57,7 @@ export default function App() {
             <Route path="/calculator" element={<CalculatorPage />} />
             <Route path="/maintenance" element={<MaintenancePage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/admin" element={<AdminPanelPage />} />
             <Route
               path="/dashboard"
               element={

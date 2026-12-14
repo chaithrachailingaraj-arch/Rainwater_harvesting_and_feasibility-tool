@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { CheckCircle2, Mail, Phone, Send, User } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
-const CONTACT_NAME = 'Chaithra';
-const CONTACT_EMAIL = 'lingarajuchai@gmail.com';
+const CONTACT_NAME = 'Admin';
+const CONTACT_EMAIL = 'chaithrachailingaraj@gmail.com';
 const CONTACT_PHONE = '987654321';
 
 export function ContactSection() {

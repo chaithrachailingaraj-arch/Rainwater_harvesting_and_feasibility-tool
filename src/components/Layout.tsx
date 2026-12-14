@@ -207,17 +207,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link to="/contact" className="hover:text-[var(--rw-accent-soft)] transition-colors whitespace-nowrap">
               {t.footer.contactUs}
             </Link>
+            <Link to="/admin" className="hover:text-[var(--rw-accent-soft)] transition-colors whitespace-nowrap font-medium text-[var(--rw-accent-soft)]">
+              Admin Portal
+            </Link>
             <Link to="/profile" className="hover:text-[var(--rw-accent-soft)] transition-colors whitespace-nowrap">
               {t.nav.profile}
             </Link>
-            <a
-              href="/rainwise-code.zip"
-              download="rainwise-code.zip"
-              className="text-[var(--rw-accent-soft)] hover:underline font-medium transition-colors whitespace-nowrap"
-              title="Download entire project code archive"
-            >
-              Download Code (ZIP)
-            </a>
           </div>
         </div>
       </footer>
